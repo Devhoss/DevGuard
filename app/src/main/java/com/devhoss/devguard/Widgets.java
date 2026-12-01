@@ -104,13 +104,26 @@ public final class Widgets {
         final int offPillBackground;
         final int offPillText;
         final int offDot;
+        final int offSwitchBackground;
+        final int offTrack;
 
-        Palette(Context context, boolean clear) {
+        Palette(Context context, boolean clear, boolean rim) {
             textColor = context.getColor(clear ? R.color.clear_text : R.color.widget_text);
             dimColor = context.getColor(clear ? R.color.clear_text_dim : R.color.widget_dim);
             offPillBackground = clear ? R.drawable.bg_widget_pill_clear : R.drawable.bg_widget_pill_off;
             offPillText = dimColor;
             offDot = clear ? R.drawable.dot_clear_off : R.drawable.dot_off;
+            // On the Clear surface the toggle track goes transparent instead of gray.
+            // The off-state switch keeps a specular rim stroke only when the rim
+            // option is on, otherwise a subtler stroke so it stays faintly visible.
+            offSwitchBackground = clear
+                    ? (rim ? R.drawable.widget_pill_switch_off_clear_rim
+                           : R.drawable.widget_pill_switch_off_clear)
+                    : R.drawable.widget_pill_switch_off;
+            offTrack = clear
+                    ? (rim ? R.drawable.bg_widget_track_off_clear_rim
+                           : R.drawable.bg_widget_track_off_clear)
+                    : R.drawable.bg_widget_track_off;
         }
     }
 
@@ -123,7 +136,8 @@ public final class Widgets {
             layout = R.layout.widget_pill_tall;
         }
         RemoteViews views = new RemoteViews(context.getPackageName(), layout);
-        final Palette palette = new Palette(context, WidgetSurface.isClear(context));
+        final Palette palette = new Palette(context, WidgetSurface.isClear(context),
+                WidgetSurface.hasSpecularRim(context));
         final int navy = context.getColor(R.color.navy);
 
         boolean hasPermission = DevSettings.hasPermission(context);
@@ -140,7 +154,7 @@ public final class Widgets {
             // Upright switch: thumb at the top means Development Mode, at the bottom Safe Mode.
             views.setTextColor(R.id.w_pill_brand, palette.textColor);
             views.setInt(R.id.w_pill_track, "setBackgroundResource",
-                    dev ? R.drawable.bg_widget_track_on : R.drawable.bg_widget_track_off);
+                    dev ? R.drawable.bg_widget_track_on : palette.offTrack);
             views.setViewVisibility(R.id.w_pill_thumb_top,
                     dev ? View.VISIBLE : View.GONE);
             views.setViewVisibility(R.id.w_pill_thumb_bottom,
@@ -157,7 +171,7 @@ public final class Widgets {
             // Nothing but the switch: the whole pill is the toggle.
             views.setTextColor(R.id.w_pill_brand, palette.textColor);
             views.setImageViewResource(R.id.w_pill_switch,
-                    dev ? R.drawable.widget_pill_switch_on : R.drawable.widget_pill_switch_off);
+                    dev ? R.drawable.widget_pill_switch_on : palette.offSwitchBackground);
             views.setContentDescription(R.id.w_pill_root, context.getString(
                     R.string.widget_pill_content,
                     context.getString(dev ? R.string.mode_dev_short : R.string.mode_safe_short)));

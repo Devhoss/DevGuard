@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Safe Mode track for the tall pill on the Clear surface with the specular rim
+     ON: transparent body with a brighter specular rim stroke so the toggle
+     outline stands out against the wallpaper instead of disappearing. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="13dp" />
+    <solid android:color="#00000000" />
+    <stroke
+        android:width="1dp"
+        android:color="#40FFFFFF" />
+</shape>

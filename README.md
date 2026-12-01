@@ -24,7 +24,7 @@ Everything happens on the device through `Settings.Global` and the one-time
 - Package: `com.devhoss.devguard`
 - Min SDK 26 (Android 8.0), target/compile SDK 35
 - Native Views + XML, `TileService`, three `AppWidgetProvider`s
-- Version 1.0.3 · Release APK: ~70 KB
+- Version 1.0.4 · Release APK: ~70 KB
 
 ---
 
@@ -74,17 +74,17 @@ Requirements: JDK 17+ (JDK 21 works), Android SDK Platform 35 and Build-Tools 35
 ```bash
 cd devguard
 
-# Debug APK  -> app/build/outputs/apk/debug/DevGuard-1.0.3.apk
+# Debug APK  -> app/build/outputs/apk/debug/DevGuard-1.0.4.apk
 ./gradlew assembleDebug
 
-# Release APK -> app/build/outputs/apk/release/DevGuard-1.0.3.apk
+# Release APK -> app/build/outputs/apk/release/DevGuard-1.0.4.apk
 ./gradlew assembleRelease
 ```
 
 Prebuilt APKs are also copied to `dist/`:
 
-- `dist/DevGuard-1.0.3-debug.apk`
-- `dist/DevGuard-1.0.3-release.apk` (signed with the project keystore, certificate `CN=DevGuard, O=DevHoss, C=US`)
+- `dist/DevGuard-1.0.4-debug.apk`
+- `dist/DevGuard-1.0.4-release.apk` (signed with the project keystore, certificate `CN=DevGuard, O=DevHoss, C=US`)
 
 `local.properties` points at `X:/Android/Sdk` on this machine; change `sdk.dir` if your SDK
 lives elsewhere. The release build reads `keystore.properties` + `devguard-release.jks`
@@ -92,10 +92,16 @@ lives elsewhere. The release build reads `keystore.properties` + `devguard-relea
 
 ---
 
-## Install and one-time ADB setup
+## Install
+
+**Easiest method:** download the latest signed release APK from the
+[GitHub Releases](https://github.com/Devhoss/DevGuard/releases) page directly to your phone,
+open it, and install. No computer or ADB is needed for the install itself.
+
+**ADB method** (alternative, from a computer):
 
 ```bash
-adb install -r dist/DevGuard-1.0.3-release.apk
+adb install -r dist/DevGuard-1.0.4-release.apk
 adb shell pm grant com.devhoss.devguard android.permission.WRITE_SECURE_SETTINGS
 ```
 
@@ -196,3 +202,24 @@ what was *not* covered and how the debug harness works, is in
 - No automatic "restore after N minutes" scheduling, no app rules, no Tasker/Shizuku/remote
   control — deliberately out of scope for V1.
 - Widgets refresh on actions and whenever the app refreshes; there is no polling.
+
+---
+
+## Changelog
+
+### 1.0.4 — Clear-surface toggle takes the specular rim
+
+The off-state toggle on the **Clear** widget surface now takes the clear theme effect instead of
+showing a gray track:
+
+- Clear surface with **Specular highlight rim off**: off-state toggle is transparent with a
+  subtle outline so it stays faintly visible against the wallpaper.
+- Clear surface with **Specular highlight rim on**: off-state toggle keeps the brighter specular
+  rim stroke, matching the widget card's rim style.
+- Default surface unchanged.
+
+Also: install docs now cover the easier method of downloading the signed release APK directly
+from GitHub Releases to the phone.
+
+Signed with `CN=DevGuard, O=DevHoss, C=US`. `WRITE_SECURE_SETTINGS` grant required (one-time,
+survives updates).
