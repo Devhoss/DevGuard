@@ -142,8 +142,67 @@ public final class EnvironmentController {
         return 3;
     }
 
+    /**
+     * Per-write journaling hooks for guarded applies (timed sessions). All methods are
+     * no-ops by default; plain profile applies pass no listener. Callbacks run on the
+     * applying thread in this order per setting: {@code onIntent} (persisted before
+     * anything else), precondition re-read + check, the system write immediately after
+     * a passing check (no journaling in between), verify read, then
+     * {@code onWriteConfirmed}/{@code onWriteFailed}. Implementations must persist
+     * synchronously; a throwing callback aborts the apply (fail-closed), leaving
+     * INTENT orphans for reconciliation.
+     */
+    public interface WriteJournalListener {
+        default void onIntent(SettingId id, SettingValue expected, SettingValue intended) {
+        }
+
+        default void onGuardSkipped(SettingId id, SettingValue observedLive) {
+        }
+
+        default void onSkippedMatch(SettingId id, SettingValue intended) {
+        }
+
+        /** A setting rejected in precheck (unsupported / no permission): no write attempted. */
+        default void onPrecheckFailed(SettingId id, SettingValue intended, SettingValue observed) {
+        }
+
+        default void onWriteConfirmed(SettingId id, SettingValue intended, SettingValue after) {
+        }
+
+        default void onWriteFailed(SettingId id, SettingValue intended, SettingValue after) {
+        }
+    }
+
     public static OperationResult apply(
             SettingGateway gateway, EnvironmentConfig config, int sdkInt) {
+        return applyInternal(gateway, config, sdkInt, null, null);
+    }
+
+    /**
+     * Guarded apply for timed sessions: settings present in {@code expectedCurrent}
+     * are re-read immediately before their write and skipped with
+     * {@code FAILED/PRECONDITION_MISMATCH} when the live value no longer matches the
+     * expected one (external change detected at the last possible moment). A null
+     * expected value means "expect still-unknown". The residual race — a change
+     * between the precondition read and the system write — cannot be closed:
+     * Settings offers no compare-and-swap, and if the overwritten value equals the
+     * intended one the overwrite may be undetectable afterwards.
+     */
+    public static OperationResult applyGuarded(
+            SettingGateway gateway,
+            EnvironmentConfig config,
+            int sdkInt,
+            Map<SettingId, SettingValue> expectedCurrent,
+            WriteJournalListener journal) {
+        return applyInternal(gateway, config, sdkInt, expectedCurrent, journal);
+    }
+
+    private static OperationResult applyInternal(
+            SettingGateway gateway,
+            EnvironmentConfig config,
+            int sdkInt,
+            Map<SettingId, SettingValue> expectedCurrent,
+            WriteJournalListener journal) {
         Objects.requireNonNull(gateway, "gateway");
         Objects.requireNonNull(config, "config");
 
@@ -198,7 +257,7 @@ public final class EnvironmentController {
         List<SettingId> idsToWrite = new ArrayList<>();
         for (SettingId id : SettingRegistry.all()) {
             OperationResult.SettingResult precheck = precheck(
-                    gateway, config, diffById.get(id), sdkInt, permitted);
+                    gateway, config, diffById.get(id), sdkInt, permitted, journal);
             if (precheck != null) {
                 addResult(results, resultById, precheck);
             } else {
@@ -209,7 +268,30 @@ public final class EnvironmentController {
         for (SettingId id : applyOrder(idsToWrite, config)) {
             SettingValue requested = config.value(id);
             OperationResult.SettingResult result;
-            if (isDebugging(id) && requested.asBoolean()
+            SettingValue liveNow = before.get(id);
+            boolean guardFailed = false;
+            if (journal != null) {
+                SettingValue expectedValue = expectedCurrent == null
+                        ? null
+                        : expectedCurrent.get(id);
+                journal.onIntent(id, expectedValue, requested);
+                if (expectedCurrent != null && expectedCurrent.containsKey(id)) {
+                    liveNow = gateway.isSupported(id) ? gateway.read(id) : null;
+                    if (!valuesMatch(expectedValue, liveNow)) {
+                        guardFailed = true;
+                        journal.onGuardSkipped(id, liveNow);
+                    }
+                }
+            }
+            if (guardFailed) {
+                result = new OperationResult.SettingResult(
+                        id,
+                        OperationResult.SettingStatus.FAILED,
+                        OperationResult.Reason.PRECONDITION_MISMATCH,
+                        requested,
+                        before.get(id),
+                        liveNow);
+            } else if (isDebugging(id) && requested.asBoolean()
                     && !Boolean.TRUE.equals(effectiveDevOptions)) {
                 result = new OperationResult.SettingResult(
                         id,
@@ -218,6 +300,9 @@ public final class EnvironmentController {
                         requested,
                         before.get(id),
                         before.get(id));
+                if (journal != null) {
+                    journal.onWriteFailed(id, requested, liveNow);
+                }
             } else {
                 DevSettings.Result writeResult = gateway.write(id, requested);
                 SettingValue after = gateway.isSupported(id) ? gateway.read(id) : null;
@@ -228,6 +313,13 @@ public final class EnvironmentController {
                 }
                 result = outcomeAfterWrite(
                         id, requested, before.get(id), after, writeResult);
+                if (journal != null) {
+                    if (result.status == OperationResult.SettingStatus.APPLIED) {
+                        journal.onWriteConfirmed(id, requested, after);
+                    } else {
+                        journal.onWriteFailed(id, requested, after);
+                    }
+                }
             }
             resultById.put(id, result);
         }
@@ -250,13 +342,17 @@ public final class EnvironmentController {
             EnvironmentConfig config,
             ConfigDiff.Entry entry,
             int sdkInt,
-            boolean permitted) {
+            boolean permitted,
+            WriteJournalListener journal) {
         SettingId id = entry.id;
         SettingValue requested = entry.requested;
         if (requested == null) {
             return notRequested(id, entry.current);
         }
         if (!SettingRegistry.isSupportedAt(id, sdkInt)) {
+            if (journal != null) {
+                journal.onPrecheckFailed(id, requested, entry.current);
+            }
             return new OperationResult.SettingResult(
                     id,
                     OperationResult.SettingStatus.UNSUPPORTED,
@@ -266,6 +362,9 @@ public final class EnvironmentController {
                     entry.current);
         }
         if (!isEngineSupported(id) || !gateway.isWritable(id)) {
+            if (journal != null) {
+                journal.onPrecheckFailed(id, requested, entry.current);
+            }
             return new OperationResult.SettingResult(
                     id,
                     OperationResult.SettingStatus.UNSUPPORTED,
@@ -275,6 +374,9 @@ public final class EnvironmentController {
                     entry.current);
         }
         if (entry.state == ConfigDiff.EntryState.ALREADY_MATCHES) {
+            if (journal != null) {
+                journal.onSkippedMatch(id, requested);
+            }
             return new OperationResult.SettingResult(
                     id,
                     OperationResult.SettingStatus.ALREADY_MATCHES,
@@ -286,6 +388,9 @@ public final class EnvironmentController {
         // CURRENT_UNKNOWN and WILL_CHANGE both proceed to a verified write attempt,
         // except that a missing permission is reported without touching the device.
         if (!permitted) {
+            if (journal != null) {
+                journal.onPrecheckFailed(id, requested, entry.current);
+            }
             return new OperationResult.SettingResult(
                     id,
                     OperationResult.SettingStatus.FAILED,
@@ -295,6 +400,13 @@ public final class EnvironmentController {
                     entry.current);
         }
         return null;
+    }
+
+    private static boolean valuesMatch(SettingValue expected, SettingValue live) {
+        if (expected == null || live == null) {
+            return expected == live;
+        }
+        return expected.matches(live, ConfigDiff.FLOAT_TOLERANCE);
     }
 
     private static OperationResult.SettingResult outcomeAfterWrite(

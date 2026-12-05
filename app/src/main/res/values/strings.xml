@@ -200,6 +200,7 @@
     <string name="preview_nothing_requested">This profile leaves every setting unchanged.</string>
 
     <string name="reason_unsupported_platform">Not available on this Android version</string>
+    <string name="reason_precondition_mismatch">Changed since the session snapshot was taken</string>
     <string name="reason_missing_permission">Permission missing. Grant WRITE_SECURE_SETTINGS over ADB first.</string>
     <string name="reason_not_confirmed">The setting did not change after writing</string>
     <string name="reason_needs_dev_options">Turn on Developer Options first</string>

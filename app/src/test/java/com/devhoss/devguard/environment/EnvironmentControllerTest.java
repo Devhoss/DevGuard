@@ -27,6 +27,10 @@ public class EnvironmentControllerTest {
         boolean permitted = true;
         boolean writesStick = true;
         boolean wirelessSupported = true;
+        final Map<SettingId, Integer> readCounts = new EnumMap<>(SettingId.class);
+        SettingId mutateSetting;
+        int mutateOnReadNumber = -1;
+        SettingValue mutateValue;
 
         FakeGateway with(SettingId id, boolean value) {
             values.put(id, SettingValue.ofBoolean(value));
@@ -50,6 +54,11 @@ public class EnvironmentControllerTest {
 
         @Override
         public SettingValue read(SettingId id) {
+            int count = readCounts.merge(id, 1, Integer::sum);
+            if (id == mutateSetting && count == mutateOnReadNumber) {
+                values.put(id, mutateValue);
+                return mutateValue;
+            }
             return values.get(id);
         }
 
@@ -363,6 +372,130 @@ public class EnvironmentControllerTest {
         assertEquals(OperationResult.Reason.MISSING_PERMISSION,
                 result.forId(SettingId.WINDOW_ANIMATION_SCALE).reason);
         assertTrue(gateway.writes.isEmpty());
+    }
+
+    @Test
+    public void guardedApplySkipsWriteWhenPreconditionNoLongerMatches() {
+        FakeGateway gateway = new FakeGateway()
+                .with(SettingId.DEVELOPER_OPTIONS, true)
+                .with(SettingId.USB_DEBUGGING, false);
+        // External change lands between the initial capture read and the guard re-read.
+        gateway.mutateSetting = SettingId.USB_DEBUGGING;
+        gateway.mutateOnReadNumber = 2;
+        gateway.mutateValue = SettingValue.ofBoolean(true);
+        List<String> events = new ArrayList<>();
+        EnvironmentController.WriteJournalListener journal =
+                new EnvironmentController.WriteJournalListener() {
+                    @Override
+                    public void onIntent(SettingId id, SettingValue expected, SettingValue intended) {
+                        events.add("intent:" + id);
+                    }
+
+                    @Override
+                    public void onGuardSkipped(SettingId id, SettingValue observedLive) {
+                        events.add("guardSkipped:" + id);
+                    }
+                };
+        EnvironmentConfig config = config(SettingId.USB_DEBUGGING, true);
+
+        OperationResult result = EnvironmentController.applyGuarded(
+                gateway, config, 35,
+                Map.of(SettingId.USB_DEBUGGING, SettingValue.ofBoolean(false)), journal);
+
+        assertEquals(OperationResult.Status.FAILURE, result.status);
+        assertEquals(OperationResult.SettingStatus.FAILED,
+                result.forId(SettingId.USB_DEBUGGING).status);
+        assertEquals(OperationResult.Reason.PRECONDITION_MISMATCH,
+                result.forId(SettingId.USB_DEBUGGING).reason);
+        assertTrue(gateway.writes.isEmpty());
+        assertEquals(
+                List.of("intent:USB_DEBUGGING", "guardSkipped:USB_DEBUGGING"), events);
+    }
+
+    @Test
+    public void guardedApplyWritesWhenPreconditionMatches() {
+        FakeGateway gateway = new FakeGateway()
+                .with(SettingId.DEVELOPER_OPTIONS, true)
+                .with(SettingId.USB_DEBUGGING, false);
+        List<String> events = new ArrayList<>();
+        boolean[] intentSawNoWrites = {false};
+        EnvironmentController.WriteJournalListener journal =
+                new EnvironmentController.WriteJournalListener() {
+                    @Override
+                    public void onIntent(SettingId id, SettingValue expected, SettingValue intended) {
+                        events.add("intent:" + id);
+                        intentSawNoWrites[0] = gateway.writes.isEmpty();
+                    }
+
+                    @Override
+                    public void onWriteConfirmed(SettingId id, SettingValue intended, SettingValue after) {
+                        events.add("confirmed:" + id);
+                    }
+                };
+        EnvironmentConfig config = config(SettingId.USB_DEBUGGING, true);
+
+        OperationResult result = EnvironmentController.applyGuarded(
+                gateway, config, 35,
+                Map.of(SettingId.USB_DEBUGGING, SettingValue.ofBoolean(false)), journal);
+
+        assertEquals(OperationResult.Status.SUCCESS, result.status);
+        assertEquals(List.of(SettingId.USB_DEBUGGING), gateway.writes);
+        assertTrue(intentSawNoWrites[0]);
+        assertEquals(
+                List.of("intent:USB_DEBUGGING", "confirmed:USB_DEBUGGING"), events);
+    }
+
+    @Test
+    public void guardedApplyJournalsSkippedMatch() {
+        FakeGateway gateway = new FakeGateway()
+                .with(SettingId.DEVELOPER_OPTIONS, true)
+                .with(SettingId.USB_DEBUGGING, true);
+        List<String> events = new ArrayList<>();
+        EnvironmentController.WriteJournalListener journal =
+                new EnvironmentController.WriteJournalListener() {
+                    @Override
+                    public void onSkippedMatch(SettingId id, SettingValue intended) {
+                        events.add("skippedMatch:" + id);
+                    }
+                };
+        EnvironmentConfig config = config(SettingId.USB_DEBUGGING, true);
+
+        OperationResult result = EnvironmentController.applyGuarded(
+                gateway, config, 35,
+                Map.of(SettingId.USB_DEBUGGING, SettingValue.ofBoolean(true)), journal);
+
+        assertEquals(OperationResult.Status.SUCCESS, result.status);
+        assertEquals(OperationResult.SettingStatus.ALREADY_MATCHES,
+                result.forId(SettingId.USB_DEBUGGING).status);
+        assertTrue(gateway.writes.isEmpty());
+        assertEquals(List.of("skippedMatch:USB_DEBUGGING"), events);
+    }
+
+    @Test
+    public void guardedApplyJournalsPrecheckPermissionFailure() {
+        FakeGateway gateway = new FakeGateway()
+                .with(SettingId.DEVELOPER_OPTIONS, true)
+                .with(SettingId.USB_DEBUGGING, false);
+        gateway.permitted = false;
+        List<String> events = new ArrayList<>();
+        EnvironmentController.WriteJournalListener journal =
+                new EnvironmentController.WriteJournalListener() {
+                    @Override
+                    public void onPrecheckFailed(SettingId id, SettingValue intended, SettingValue observed) {
+                        events.add("precheckFailed:" + id);
+                    }
+                };
+        EnvironmentConfig config = config(SettingId.USB_DEBUGGING, true);
+
+        OperationResult result = EnvironmentController.applyGuarded(
+                gateway, config, 35,
+                Map.of(SettingId.USB_DEBUGGING, SettingValue.ofBoolean(false)), journal);
+
+        assertEquals(OperationResult.Status.FAILURE, result.status);
+        assertEquals(OperationResult.Reason.MISSING_PERMISSION,
+                result.forId(SettingId.USB_DEBUGGING).reason);
+        assertTrue(gateway.writes.isEmpty());
+        assertEquals(List.of("precheckFailed:USB_DEBUGGING"), events);
     }
 
     @Test

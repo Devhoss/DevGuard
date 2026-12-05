@@ -337,6 +337,23 @@ public final class SessionStore implements AutoCloseable {
     }
 
     /** True when any journal entry of this session still owes resolution. */
+    public synchronized boolean hasUnresolvedJournalEntriesForSession(String sessionId) {
+        return hasUnresolvedJournalEntries(helper.getReadableDatabase(), sessionId);
+    }
+
+    /**
+     * Marks a session DISCARDED by id without loading it first (used when the stored
+     * row itself is malformed and the user has explicitly acknowledged/discarded the
+     * recovery obligation). Returns false when no such session row exists.
+     */
+    public synchronized boolean markDiscardedById(String id, long nowMs) {
+        ContentValues values = new ContentValues();
+        values.put("status", SessionStatus.DISCARDED.name());
+        values.put("updated_at", nowMs);
+        SQLiteDatabase db = helper.getWritableDatabase();
+        return db.update(TABLE_SESSIONS, values, "id = ?", new String[]{id}) == 1;
+    }
+
     private boolean hasUnresolvedJournalEntries(SQLiteDatabase db, String sessionId) {
         Cursor cursor = db.query(
                 TABLE_WRITES, null, "session_id = ?", new String[]{sessionId},
@@ -466,16 +483,68 @@ public final class SessionStore implements AutoCloseable {
             WriteOperation operation,
             String operationId,
             SettingId settingId) {
-        List<ResolutionEvent> events = new ArrayList<>();
-        collectReconciliationEvents(db, events, sessionId, operation, operationId, settingId);
-        collectResolutionEvents(db, events, sessionId, operation.name(), operationId,
-                settingId.stableId());
-        collectSessionDiscardEvents(db, events, sessionId);
+        List<ResolutionEvent> events = collectEvents(db, sessionId, operation, operationId, settingId);
         if (events.isEmpty()) {
             return null;
         }
         events.sort((left, right) -> Long.compare(left.seq, right.seq));
         return events.get(events.size() - 1).resolved;
+    }
+
+    private List<ResolutionEvent> collectEvents(
+            SQLiteDatabase db,
+            String sessionId,
+            WriteOperation operation,
+            String operationId,
+            SettingId settingId) {
+        List<ResolutionEvent> events = new ArrayList<>();
+        collectReconciliationEvents(db, events, sessionId, operation, operationId, settingId);
+        collectResolutionEvents(db, events, sessionId, operation.name(), operationId,
+                settingId.stableId());
+        collectSessionDiscardEvents(db, events, sessionId);
+        return events;
+    }
+
+    /** Latest-event verdict for one journal entry, or null when no event applies. */
+    public synchronized Boolean latestEventResolved(
+            String sessionId, WriteOperation operation, String operationId, SettingId settingId) {
+        return latestEventResolved(
+                helper.getReadableDatabase(), sessionId, operation, operationId, settingId);
+    }
+
+    /** True iff the latest applicable event is a NOT_APPLIED reconciliation. */
+    public synchronized boolean latestEventIsNotApplied(
+            String sessionId, WriteOperation operation, String operationId, SettingId settingId) {
+        List<ResolutionEvent> events = collectEvents(
+                helper.getReadableDatabase(), sessionId, operation, operationId, settingId);
+        if (events.isEmpty()) {
+            return false;
+        }
+        events.sort((left, right) -> Long.compare(left.seq, right.seq));
+        return events.get(events.size() - 1).notApplied;
+    }
+
+    /**
+     * True iff the latest session-level discard event (by event_seq) is ACCEPTED.
+     * Authoritative for automatic discard: an earlier accepted discard superseded by
+     * a later failed discard event does not count.
+     */
+    public synchronized boolean latestSessionDiscardResolved(String sessionId) {
+        Cursor cursor = helper.getReadableDatabase().query(
+                TABLE_RESOLUTIONS,
+                new String[]{"outcome"},
+                "session_id = ? AND resolution = ?",
+                new String[]{
+                    sessionId, SessionWriteResolution.Resolution.DISCARD_SESSION.name()},
+                null,
+                null,
+                "event_seq DESC");
+        try {
+            return cursor.moveToFirst()
+                    && SessionWriteResolution.Outcome.ACCEPTED.name().equals(cursor.getString(0));
+        } finally {
+            cursor.close();
+        }
     }
 
     private boolean isEntryResolved(
@@ -506,10 +575,12 @@ public final class SessionStore implements AutoCloseable {
     private static final class ResolutionEvent {
         final long seq;
         final boolean resolved;
+        final boolean notApplied;
 
-        ResolutionEvent(long seq, boolean resolved) {
+        ResolutionEvent(long seq, boolean resolved, boolean notApplied) {
             this.seq = seq;
             this.resolved = resolved;
+            this.notApplied = notApplied;
         }
     }
 
@@ -533,8 +604,11 @@ public final class SessionStore implements AutoCloseable {
                 String classification = cursor.getString(1);
                 boolean resolved =
                         ReconciliationClass.SATISFIED_BY_OBSERVATION.name().equals(classification)
-                                || ReconciliationClass.RESOLVED_BY_RETRY.name().equals(classification);
-                events.add(new ResolutionEvent(cursor.getLong(2), resolved));
+                                || ReconciliationClass.RESOLVED_BY_RETRY.name().equals(classification)
+                                || ReconciliationClass.NOT_APPLIED.name().equals(classification);
+                events.add(new ResolutionEvent(
+                        cursor.getLong(2), resolved,
+                        ReconciliationClass.NOT_APPLIED.name().equals(classification)));
             }
         } finally {
             cursor.close();
@@ -564,7 +638,7 @@ public final class SessionStore implements AutoCloseable {
                                 || SessionWriteResolution.Outcome.DONE.name().equals(outcome)
                                 || SessionWriteResolution.Outcome.SATISFIED_BY_OBSERVATION.name()
                                         .equals(outcome);
-                events.add(new ResolutionEvent(cursor.getLong(2), resolved));
+                events.add(new ResolutionEvent(cursor.getLong(2), resolved, false));
             }
         } finally {
             cursor.close();
@@ -586,7 +660,7 @@ public final class SessionStore implements AutoCloseable {
             while (cursor.moveToNext()) {
                 boolean resolved = SessionWriteResolution.Outcome.ACCEPTED.name()
                         .equals(cursor.getString(1));
-                events.add(new ResolutionEvent(cursor.getLong(2), resolved));
+                events.add(new ResolutionEvent(cursor.getLong(2), resolved, false));
             }
         } finally {
             cursor.close();
