@@ -61,5 +61,10 @@ android {
     }
 }
 
-// No third-party dependencies by design: Android framework APIs only.
-// This keeps the app small, offline and free of analytics or network libraries.
+// Test-only dependencies. The runtime stays framework-only: no AndroidX, no third-party
+// libraries in shipped APKs. org.json is added for JVM tests only because the android.jar
+// stub throws on the real framework implementation the shipped app uses at runtime.
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
+}
