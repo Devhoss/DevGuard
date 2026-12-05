@@ -879,6 +879,26 @@ public final class SessionStore implements AutoCloseable {
         if (settingId == null) {
             throw new IllegalArgumentException("Unknown setting in journal row");
         }
+        SettingValue expected =
+                decodeValue(cursor.getString(cursor.getColumnIndexOrThrow("expected_json")));
+        SettingValue intended =
+                decodeValue(cursor.getString(cursor.getColumnIndexOrThrow("intended_json")));
+        SettingValue observed =
+                decodeValue(cursor.getString(cursor.getColumnIndexOrThrow("observed_json")));
+        // Structural validation: every present value must be typed for this setting.
+        // SQL NULL stays legitimate for expected/observed (unknown), never for intended.
+        if (intended == null || intended.kind() != settingId.type()) {
+            throw new IllegalArgumentException(
+                    "Journal intended value missing or wrong kind for " + settingId);
+        }
+        if (expected != null && expected.kind() != settingId.type()) {
+            throw new IllegalArgumentException(
+                    "Journal expected value wrong kind for " + settingId);
+        }
+        if (observed != null && observed.kind() != settingId.type()) {
+            throw new IllegalArgumentException(
+                    "Journal observed value wrong kind for " + settingId);
+        }
         return new SessionWrite(
                 cursor.getString(cursor.getColumnIndexOrThrow("session_id")),
                 WriteOperation.valueOf(
@@ -886,10 +906,10 @@ public final class SessionStore implements AutoCloseable {
                 cursor.getString(cursor.getColumnIndexOrThrow("operation_id")),
                 settingId,
                 cursor.getString(cursor.getColumnIndexOrThrow("retry_of_operation_id")),
-                decodeValue(cursor.getString(cursor.getColumnIndexOrThrow("expected_json"))),
-                decodeValue(cursor.getString(cursor.getColumnIndexOrThrow("intended_json"))),
+                expected,
+                intended,
                 WritePhase.valueOf(cursor.getString(cursor.getColumnIndexOrThrow("phase"))),
-                decodeValue(cursor.getString(cursor.getColumnIndexOrThrow("observed_json"))),
+                observed,
                 cursor.getLong(cursor.getColumnIndexOrThrow("updated_at")));
     }
 

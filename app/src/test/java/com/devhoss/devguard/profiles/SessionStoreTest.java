@@ -675,6 +675,96 @@ public class SessionStoreTest {
     }
 
     @Test
+    public void doneRowWithMalformedExpectedBlocks() {
+        Session created = createInStatus(SessionStatus.COMPLETED);
+        // Legitimate nulls first: expected/observed SQL NULL is valid unknown.
+        store.appendWrite(intent(
+                created.id, WriteOperation.APPLY, "op-valid",
+                SettingId.WINDOW_ANIMATION_SCALE, null,
+                null, SettingValue.ofFloat(0.5f)));
+        assertTrue(store.advanceWritePhase(
+                created.id, WriteOperation.APPLY, "op-valid",
+                SettingId.WINDOW_ANIMATION_SCALE,
+                WritePhase.DONE, null, 5L));
+        assertEquals(1, store.listWrites(created.id).size());
+        assertFalse(store.hasUnresolvedObligation());
+
+        insertRawWriteFull(created.id, "APPLY", "op-x",
+                SettingId.WINDOW_ANIMATION_SCALE.stableId(),
+                "not json at all",
+                "{\"kind\":\"FLOAT\",\"value\":0.5}", null, "DONE");
+        assertEquals(1, store.listWrites(created.id).size());
+        assertTrue(store.hasUnresolvedObligation());
+        assertEquals(created.id, store.findBlockingSessionId());
+        assertFalse(store.clearRecoveryPayload(created.id, 6L));
+        assertNotNull(store.getSession(created.id).recovery);
+    }
+
+    @Test
+    public void doneRowWithMalformedObservedBlocks() {
+        Session created = createInStatus(SessionStatus.COMPLETED);
+        insertRawWriteFull(created.id, "APPLY", "op-x",
+                SettingId.WINDOW_ANIMATION_SCALE.stableId(),
+                "{\"kind\":\"FLOAT\",\"value\":1.0}",
+                "{\"kind\":\"FLOAT\",\"value\":0.5}",
+                "not json at all", "DONE");
+        assertTrue(store.listWrites(created.id).isEmpty());
+        assertTrue(store.hasUnresolvedObligation());
+        assertEquals(created.id, store.findBlockingSessionId());
+        assertFalse(store.clearRecoveryPayload(created.id, 6L));
+        assertNotNull(store.getSession(created.id).recovery);
+    }
+
+    @Test
+    public void doneRowWithWrongKindIntendedBlocks() {
+        Session created = createInStatus(SessionStatus.COMPLETED);
+        insertRawWriteFull(created.id, "APPLY", "op-x",
+                SettingId.WINDOW_ANIMATION_SCALE.stableId(),
+                null,
+                "{\"kind\":\"BOOLEAN\",\"value\":true}", null, "DONE");
+        assertTrue(store.listWrites(created.id).isEmpty());
+        assertTrue(store.hasUnresolvedObligation());
+        assertEquals(created.id, store.findBlockingSessionId());
+        assertFalse(store.clearRecoveryPayload(created.id, 6L));
+        assertNotNull(store.getSession(created.id).recovery);
+    }
+
+    @Test
+    public void doneRowWithWrongKindExpectedAndObservedBlocks() {
+        Session created = createInStatus(SessionStatus.COMPLETED);
+        insertRawWriteFull(created.id, "APPLY", "op-x",
+                SettingId.WINDOW_ANIMATION_SCALE.stableId(),
+                "{\"kind\":\"BOOLEAN\",\"value\":true}",
+                "{\"kind\":\"FLOAT\",\"value\":0.5}",
+                "{\"kind\":\"BOOLEAN\",\"value\":false}", "DONE");
+        assertTrue(store.listWrites(created.id).isEmpty());
+        assertTrue(store.hasUnresolvedObligation());
+        assertEquals(created.id, store.findBlockingSessionId());
+        assertFalse(store.clearRecoveryPayload(created.id, 6L));
+        assertNotNull(store.getSession(created.id).recovery);
+    }
+
+    private void insertRawWriteFull(
+            String sessionId, String operation, String operationId,
+            String settingId, String expectedJson, String intendedJson,
+            String observedJson, String phase) {
+        SQLiteDatabase db = context.openOrCreateDatabase(
+                ProfileStore.DATABASE_NAME, Context.MODE_PRIVATE, null);
+        ContentValues values = new ContentValues();
+        values.put("session_id", sessionId);
+        values.put("operation", operation);
+        values.put("operation_id", operationId);
+        values.put("setting_id", settingId);
+        values.put("expected_json", expectedJson);
+        values.put("intended_json", intendedJson);
+        values.put("phase", phase);
+        values.put("observed_json", observedJson);
+        values.put("updated_at", 1L);
+        db.insertOrThrow("session_writes", null, values);
+        db.close();
+    }
+
+    @Test
     public void migrationFromSchema2PreservesProfilesAndSeededFlag() {
         String profileConfig = requestedConfig().toJson().toString();
         store.close();
