@@ -55,6 +55,7 @@ public class SessionControllerTest {
         final Map<SettingId, SettingValue> values = new EnumMap<>(SettingId.class);
         final List<SettingId> writes = new ArrayList<>();
         final Set<SettingId> rejected = EnumSet.noneOf(SettingId.class);
+        final Set<SettingId> nonWritable = EnumSet.noneOf(SettingId.class);
         final Map<SettingId, SettingValue> clampOnReject = new EnumMap<>(SettingId.class);
         final Map<SettingId, Integer> readCounts = new EnumMap<>(SettingId.class);
         boolean permitted = true;
@@ -86,7 +87,7 @@ public class SessionControllerTest {
 
         @Override
         public boolean isWritable(SettingId id) {
-            return EnvironmentController.isEngineSupported(id);
+            return EnvironmentController.isEngineSupported(id) && !nonWritable.contains(id);
         }
 
         @Override
@@ -591,6 +592,35 @@ public class SessionControllerTest {
         Session extended = store.getSession(started.id);
         assertEquals(SchedulingMode.EXACT_FALLBACK, extended.schedulingMode);
         assertEquals(1, extended.scheduledGeneration);
+    }
+
+    @Test
+    public void nonWritableRequestedSettingFailsCleanlyWithoutObligation() {
+        // Supported and readable, but the gateway refuses writability: this exercises
+        // the !isWritable precheck branch itself (not platform-unsupported, not
+        // missing permission — both verified in their own tests).
+        gateway.nonWritable.add(SettingId.WINDOW_ANIMATION_SCALE);
+        Profile profile = profile("NotWritable", config(
+                SettingId.WINDOW_ANIMATION_SCALE, 0.5f));
+
+        Session started = controller.startSession(
+                profile, 15L * 60_000L, SchedulingMode.EXACT);
+
+        assertEquals(SessionStatus.FAILED, started.status);
+        assertTrue(gateway.writes.isEmpty());
+        assertTrue(scheduler.cancelAllCalls.contains(started.id));
+        SessionWrite entry = findWrite(
+                started.id, WriteOperation.APPLY, SettingId.WINDOW_ANIMATION_SCALE);
+        assertNotNull(entry);
+        assertEquals(WritePhase.FAILED_NO_CHANGE, entry.phase);
+        assertEquals(SettingValue.ofFloat(1.0f), entry.observed);
+        assertFalse(store.hasUnresolvedObligation());
+
+        gateway.nonWritable.clear();
+        Session next = controller.startSession(
+                profile("Next", config(SettingId.WINDOW_ANIMATION_SCALE, 0.5f)),
+                60_000L, SchedulingMode.EXACT);
+        assertEquals(SessionStatus.ACTIVE, next.status);
     }
 
     @Test
