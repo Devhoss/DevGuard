@@ -27,6 +27,16 @@
             android:exported="false"
             android:parentActivityName=".MainActivity" />
 
+        <activity
+            android:name=".profiles.ProfilesActivity"
+            android:exported="false"
+            android:parentActivityName=".MainActivity" />
+
+        <activity
+            android:name=".profiles.ProfileEditorActivity"
+            android:exported="false"
+            android:parentActivityName=".profiles.ProfilesActivity" />
+
         <service
             android:name=".SettingsTileService"
             android:exported="true"

@@ -152,6 +152,21 @@ public final class DevSettings {
     }
 
     /**
+     * Nullable float read (animation scales): null when the key is absent or the read
+     * fails. Validity (finite, in range) is the caller's check via
+     * {@code SettingValue.isValidScale}; this method only surfaces the stored float.
+     */
+    public static Float readFloatSetting(Context context, String key) {
+        try {
+            return Settings.Global.getFloat(context.getContentResolver(), key);
+        } catch (Settings.SettingNotFoundException e) {
+            return null;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /**
      * Wireless debugging needs a Wi-Fi transport. Android may still accept the
      * setting without one, but wireless ADB will not actually come up.
      *

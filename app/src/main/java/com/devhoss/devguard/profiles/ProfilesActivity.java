@@ -1,0 +1,462 @@
+package com.devhoss.devguard.profiles;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.Build;
+import android.os.Bundle;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import com.devhoss.devguard.DevSettings;
+import com.devhoss.devguard.R;
+import com.devhoss.devguard.RefreshCenter;
+import com.devhoss.devguard.SetupActivity;
+import com.devhoss.devguard.ThemeHelper;
+import com.devhoss.devguard.Ui;
+import com.devhoss.devguard.environment.AndroidSettingGateway;
+import com.devhoss.devguard.environment.ConfigDiff;
+import com.devhoss.devguard.environment.EnvironmentConfig;
+import com.devhoss.devguard.environment.EnvironmentController;
+import com.devhoss.devguard.environment.OperationResult;
+import com.devhoss.devguard.settings.SettingId;
+import com.devhoss.devguard.settings.SettingRegistry;
+import com.devhoss.devguard.settings.SettingValue;
+
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Profile manager: browse saved environments, save the current one, and apply a profile
+ * only after showing exactly what will change on the device.
+ */
+public class ProfilesActivity extends Activity {
+
+    private ProfileStore store;
+    private AndroidSettingGateway gateway;
+    private LinearLayout listContainer;
+    private View emptyCard;
+    private View permissionCard;
+    private TextView countView;
+
+    private boolean receiverRegistered;
+    private final BroadcastReceiver refreshReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            reload();
+        }
+    };
+
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(ThemeHelper.wrap(base));
+    }
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setTheme(R.style.AppTheme);
+        setContentView(R.layout.activity_profiles);
+        ThemeHelper.applySystemBarIcons(this);
+
+        store = new ProfileStore(this);
+        gateway = new AndroidSettingGateway(this);
+        store.seedStarterTemplatesIfEmpty();
+
+        listContainer = findViewById(R.id.profiles_list);
+        emptyCard = findViewById(R.id.profiles_empty);
+        permissionCard = findViewById(R.id.permission_card);
+        countView = findViewById(R.id.profiles_count);
+
+        findViewById(R.id.btn_back).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                finish();
+            }
+        });
+        findViewById(R.id.btn_new_profile).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openEditor(null, null, null);
+            }
+        });
+        findViewById(R.id.btn_save_current).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openSaveCurrent();
+            }
+        });
+        findViewById(R.id.btn_restore_templates).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                // Templates seed exactly once at first initialization; they return
+                // only through this explicit action. Restoration is all-or-nothing:
+                // if it would exceed the profile limit the store inserts nothing.
+                try {
+                    store.restoreStarterTemplates();
+                    Ui.toast(ProfilesActivity.this,
+                            getString(R.string.profiles_restored_toast));
+                    reload();
+                } catch (ProfileLimitException e) {
+                    Ui.toast(ProfilesActivity.this, getString(
+                            R.string.profiles_limit_reached, ProfileStore.MAX_PROFILES));
+                }
+            }
+        });
+        findViewById(R.id.btn_profiles_setup).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new Intent(ProfilesActivity.this, SetupActivity.class));
+            }
+        });
+
+        reload();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        ThemeHelper.applySystemBarIcons(this);
+        IntentFilter filter = new IntentFilter(RefreshCenter.ACTION_REFRESH);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(refreshReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(refreshReceiver, filter);
+        }
+        receiverRegistered = true;
+        reload();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (receiverRegistered) {
+            try {
+                unregisterReceiver(refreshReceiver);
+            } catch (RuntimeException ignored) {
+                // Never registered.
+            }
+            receiverRegistered = false;
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (store != null) {
+            store.close();
+        }
+        super.onDestroy();
+    }
+
+    private void reload() {
+        if (isFinishing() || listContainer == null) {
+            return;
+        }
+        permissionCard.setVisibility(
+                DevSettings.hasPermission(this) ? View.GONE : View.VISIBLE);
+        List<Profile> profiles = store.listProfiles();
+        countView.setText(getString(R.string.profiles_count, profiles.size()));
+        emptyCard.setVisibility(profiles.isEmpty() ? View.VISIBLE : View.GONE);
+
+        listContainer.removeAllViews();
+        Map<SettingId, SettingValue> current =
+                EnvironmentController.readCurrent(gateway).values();
+        LayoutInflater inflater = getLayoutInflater();
+        for (Profile profile : profiles) {
+            View row = inflater.inflate(R.layout.row_profile, listContainer, false);
+            bindRow(row, profile, current);
+            listContainer.addView(row);
+        }
+    }
+
+    private void bindRow(
+            View row, Profile profile, Map<SettingId, SettingValue> current) {
+        TextView name = row.findViewById(R.id.profile_name);
+        TextView state = row.findViewById(R.id.profile_state);
+        TextView description = row.findViewById(R.id.profile_description);
+        TextView detail = row.findViewById(R.id.profile_detail);
+
+        name.setText(profile.name);
+
+        int sdk = Build.VERSION.SDK_INT;
+        ConfigDiff.MatchState matchState = ConfigDiff.matchState(
+                profile.config, current, sdk, EnvironmentController.engineSupported());
+        state.setText(ProfileUi.stateLabel(this, matchState));
+        state.setTextColor(getColor(matchState == ConfigDiff.MatchState.APPLIED
+                ? R.color.accent_ink
+                : matchState == ConfigDiff.MatchState.CUSTOM
+                        ? R.color.text_secondary
+                        : R.color.warn_ink));
+
+        if (profile.description.isEmpty()) {
+            description.setVisibility(View.GONE);
+        } else {
+            description.setVisibility(View.VISIBLE);
+            description.setText(profile.description);
+        }
+        detail.setText(detailText(profile, current, matchState));
+
+        row.findViewById(R.id.profile_action_apply).setOnClickListener(
+                new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        showApplyPreview(profile);
+                    }
+                });
+        row.findViewById(R.id.profile_action_edit).setOnClickListener(
+                new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        openEditor(profile.id, null, null);
+                    }
+                });
+        row.findViewById(R.id.profile_action_duplicate).setOnClickListener(
+                new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        showDuplicateDialog(profile);
+                    }
+                });
+        row.findViewById(R.id.profile_action_delete).setOnClickListener(
+                new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        showDeleteConfirm(profile);
+                    }
+                });
+    }
+
+    private String detailText(
+            Profile profile,
+            Map<SettingId, SettingValue> current,
+            ConfigDiff.MatchState matchState) {
+        String text;
+        switch (matchState) {
+            case APPLIED:
+                text = getString(R.string.profile_detail_applied);
+                break;
+            case PARTIALLY_APPLIED:
+                text = getString(R.string.profile_detail_partly);
+                break;
+            case UNSUPPORTED:
+                text = getString(R.string.profile_detail_unsupported);
+                break;
+            case CUSTOM:
+            default:
+                text = getString(R.string.profile_detail_custom);
+                break;
+        }
+        if (matchState != ConfigDiff.MatchState.UNSUPPORTED
+                && hasUnsupportedRequest(profile, current)) {
+            text = text + " " + getString(R.string.profile_detail_some_unsupported);
+        }
+        return text;
+    }
+
+    private boolean hasUnsupportedRequest(
+            Profile profile, Map<SettingId, SettingValue> current) {
+        for (SettingId id : profile.config.requestedIds()) {
+            if (!SettingRegistry.isSupportedAt(id, Build.VERSION.SDK_INT)
+                    || !EnvironmentController.isEngineSupported(id)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void openEditor(String profileId, String configJson, String nameHint) {
+        Intent intent = new Intent(this, ProfileEditorActivity.class);
+        if (profileId != null) {
+            intent.putExtra(ProfileEditorActivity.EXTRA_PROFILE_ID, profileId);
+        }
+        if (configJson != null) {
+            intent.putExtra(ProfileEditorActivity.EXTRA_CONFIG_JSON, configJson);
+        }
+        if (nameHint != null) {
+            intent.putExtra(ProfileEditorActivity.EXTRA_NAME_HINT, nameHint);
+        }
+        startActivity(intent);
+    }
+
+    private void openSaveCurrent() {
+        EnvironmentConfig recovery = EnvironmentController.readCurrent(gateway);
+        EnvironmentConfig.Builder builder = EnvironmentConfig.builder();
+        for (SettingId id : SettingRegistry.all()) {
+            SettingValue value = recovery.value(id);
+            if (value != null) {
+                builder.put(id, value);
+            }
+        }
+        String nameHint = uniqueSaveCurrentName();
+        openEditor(null, builder.build().toJson().toString(), nameHint);
+    }
+
+    private String uniqueSaveCurrentName() {
+        String base = getString(R.string.editor_save_current_title);
+        if (!store.nameExists(base, null)) {
+            return base;
+        }
+        for (int i = 2; ; i++) {
+            String candidate = base + " " + i;
+            if (!store.nameExists(candidate, null)) {
+                return candidate;
+            }
+        }
+    }
+
+    private void showApplyPreview(Profile profile) {
+        if (!DevSettings.hasPermission(this)) {
+            new AlertDialog.Builder(this, R.style.AppTheme_Dialog)
+                    .setTitle(R.string.setup_required)
+                    .setMessage(R.string.setup_required_body)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.action_setup,
+                            (dialog, which) -> startActivity(
+                                    new Intent(ProfilesActivity.this, SetupActivity.class)))
+                    .show();
+            return;
+        }
+
+        Map<SettingId, SettingValue> current =
+                EnvironmentController.readCurrent(gateway).values();
+        List<ConfigDiff.Entry> diff = ConfigDiff.diff(profile.config, current);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        int padding = Ui.dp(this, 20);
+        content.setPadding(padding, padding, padding, padding);
+        boolean anyRequested = false;
+        for (ConfigDiff.Entry entry : diff) {
+            if (entry.requested == null) {
+                continue;
+            }
+            anyRequested = true;
+            TextView line = new TextView(this);
+            line.setText(ProfileUi.previewLine(this, entry, Build.VERSION.SDK_INT));
+            line.setTextColor(getColor(R.color.text_primary));
+            line.setTextSize(14);
+            line.setPadding(0, Ui.dp(this, 3), 0, Ui.dp(this, 3));
+            content.addView(line);
+        }
+        if (!anyRequested) {
+            TextView line = new TextView(this);
+            line.setText(R.string.preview_nothing_requested);
+            line.setTextColor(getColor(R.color.text_primary));
+            line.setTextSize(14);
+            content.addView(line);
+        }
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(content);
+
+        new AlertDialog.Builder(this, R.style.AppTheme_Dialog)
+                .setTitle(profile.name)
+                .setView(scroll)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.profile_apply_confirm,
+                        (dialog, which) -> applyProfile(profile))
+                .show();
+    }
+
+    private void applyProfile(Profile profile) {
+        OperationResult result = EnvironmentController.apply(
+                gateway, profile.config, Build.VERSION.SDK_INT);
+        RefreshCenter.refreshAll(this);
+        reload();
+        if (result.status == OperationResult.Status.SUCCESS) {
+            if (profile.config.requestedIds().isEmpty()) {
+                Ui.toast(this, getString(R.string.profiles_apply_no_changes));
+            } else {
+                Ui.toast(this, getString(R.string.profile_apply_success));
+            }
+            return;
+        }
+        showResultDialog(profile, result);
+    }
+
+    private void showResultDialog(Profile profile, OperationResult result) {
+        StringBuilder body = new StringBuilder();
+        body.append(getString(
+                result.status == OperationResult.Status.PARTIAL
+                        ? R.string.profile_apply_partial
+                        : R.string.profile_apply_failure,
+                profile.name));
+        for (OperationResult.SettingResult setting : result.settings) {
+            if (setting.requested == null || setting.isSatisfied()) {
+                continue;
+            }
+            body.append('\n');
+            body.append(ProfileUi.label(this, setting.id));
+            body.append(": ");
+            body.append(ProfileUi.reasonText(this, setting.reason));
+        }
+        new AlertDialog.Builder(this, R.style.AppTheme_Dialog)
+                .setTitle(R.string.profile_apply_result_title)
+                .setMessage(body.toString())
+                .setPositiveButton(android.R.string.ok, null)
+                .show();
+    }
+
+    private void showDuplicateDialog(Profile profile) {
+        EditText input = new EditText(this);
+        input.setHint(R.string.profile_duplicate_name_hint);
+        input.setSingleLine(true);
+        input.setText(uniqueCopyName(profile.name));
+        input.setSelection(input.getText().length());
+
+        new AlertDialog.Builder(this, R.style.AppTheme_Dialog)
+                .setTitle(R.string.profile_duplicate_title)
+                .setView(input)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.profile_duplicate, (dialog, which) -> {
+                    String newName = input.getText().toString();
+                    try {
+                        if (store.duplicateProfile(profile.id, newName) != null) {
+                            Ui.toast(this, getString(R.string.profile_duplicated_toast));
+                            reload();
+                        }
+                    } catch (ProfileNameConflictException e) {
+                        Ui.toast(this, getString(R.string.profile_name_taken));
+                    } catch (ProfileLimitException e) {
+                        Ui.toast(this, getString(
+                                R.string.profiles_limit_reached, ProfileStore.MAX_PROFILES));
+                    } catch (IllegalArgumentException e) {
+                        Ui.toast(this, getString(R.string.profile_name_empty));
+                    }
+                })
+                .show();
+    }
+
+    private String uniqueCopyName(String sourceName) {
+        String base = sourceName + " copy";
+        if (!store.nameExists(base, null)) {
+            return base;
+        }
+        for (int i = 2; ; i++) {
+            String candidate = base + " " + i;
+            if (!store.nameExists(candidate, null)) {
+                return candidate;
+            }
+        }
+    }
+
+    private void showDeleteConfirm(Profile profile) {
+        new AlertDialog.Builder(this, R.style.AppTheme_Dialog)
+                .setTitle(R.string.profile_delete_confirm_title)
+                .setMessage(getString(
+                        R.string.profile_delete_confirm_body, profile.name))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.profile_delete, (dialog, which) -> {
+                    if (store.deleteProfile(profile.id)) {
+                        Ui.toast(this, getString(R.string.profile_deleted_toast));
+                        reload();
+                    }
+                })
+                .show();
+    }
+}

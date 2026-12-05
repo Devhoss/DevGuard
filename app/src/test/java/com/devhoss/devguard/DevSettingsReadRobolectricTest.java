@@ -71,4 +71,17 @@ public class DevSettingsReadRobolectricTest {
         // surface SettingNotFoundException internally and map to null, not false.
         assertNull(DevSettings.readBooleanSetting(context, MISSING_KEY));
     }
+
+    @Test
+    public void storedFloatReadsExactValue() {
+        Settings.Global.putFloat(context.getContentResolver(),
+                "window_animation_scale", 0.75f);
+        assertEquals(Float.valueOf(0.75f),
+                DevSettings.readFloatSetting(context, "window_animation_scale"));
+    }
+
+    @Test
+    public void missingFloatSettingReadsUnknown() {
+        assertNull(DevSettings.readFloatSetting(context, MISSING_KEY));
+    }
 }
