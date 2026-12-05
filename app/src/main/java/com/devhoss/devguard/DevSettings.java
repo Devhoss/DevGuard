@@ -121,6 +121,19 @@ public final class DevSettings {
     }
 
     /**
+     * Nullable boolean read for the environment engine: null means the value could not be
+     * read at all, which the typed model records as explicitly unknown instead of guessing
+     * "off" the way the legacy {@link #read} default does.
+     */
+    public static Boolean readBooleanSetting(Context context, String key) {
+        try {
+            return Settings.Global.getInt(context.getContentResolver(), key, 0) == 1;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /**
      * Wireless debugging needs a Wi-Fi transport. Android may still accept the
      * setting without one, but wireless ADB will not actually come up.
      *
