@@ -76,6 +76,29 @@ public final class SessionStore implements AutoCloseable {
      */
     public synchronized Session createSession(Session session) {
         Objects.requireNonNull(session, "session");
+        // Start invariants (fail before any transaction or write): a new session is
+        // always PREPARING with a complete recovery snapshot, and every requested
+        // setting has a known original value to restore to.
+        if (session.status != SessionStatus.PREPARING) {
+            throw new IllegalArgumentException(
+                    "New sessions must start PREPARING, not " + session.status);
+        }
+        if (session.recovery == null) {
+            throw new IllegalArgumentException("New sessions require a recovery snapshot");
+        }
+        if (session.requested.isRecovery()) {
+            throw new IllegalArgumentException("Requested config must be profile-kind");
+        }
+        if (!session.recovery.isRecovery()) {
+            throw new IllegalArgumentException("Recovery config must be recovery-kind");
+        }
+        for (SettingId id : session.requested.requestedIds()) {
+            if (session.recovery.isUnknown(id) || !session.recovery.isRequested(id)) {
+                throw new IllegalArgumentException(
+                        "Requested setting " + id.stableId()
+                                + " has no known original value; automatic restore cannot be guaranteed");
+            }
+        }
         SQLiteDatabase db = helper.getWritableDatabase();
         db.beginTransaction();
         try {
@@ -264,16 +287,87 @@ public final class SessionStore implements AutoCloseable {
 
     /**
      * Clears the recovery + applied payloads after verified completion. Journal,
-     * reconciliation, and resolution rows are retained as provenance. Callers must
-     * only invoke this once restoration is verified or obligations are resolved.
+     * reconciliation, and resolution rows are retained as provenance. Transactional
+     * and conditional: refuses (returns false, payload untouched) unless the session
+     * is {@code COMPLETED} or {@code DISCARDED} and carries no unresolved journal
+     * entries — a live, failed-restore, or conflicted session can never lose its
+     * recovery payload through this method.
      */
     public synchronized boolean clearRecoveryPayload(String id, long nowMs) {
-        ContentValues values = new ContentValues();
-        values.putNull("recovery_json");
-        values.putNull("applied_json");
-        values.put("updated_at", nowMs);
         SQLiteDatabase db = helper.getWritableDatabase();
-        return db.update(TABLE_SESSIONS, values, "id = ?", new String[]{id}) == 1;
+        db.beginTransaction();
+        try {
+            Cursor cursor = db.query(
+                    TABLE_SESSIONS, new String[]{"status"}, "id = ?",
+                    new String[]{id}, null, null, null);
+            SessionStatus status;
+            try {
+                if (!cursor.moveToFirst()) {
+                    return false;
+                }
+                try {
+                    status = SessionStatus.valueOf(cursor.getString(0));
+                } catch (RuntimeException e) {
+                    return false; // Unknown/corrupt status text fails closed.
+                }
+            } finally {
+                cursor.close();
+            }
+            if (status != SessionStatus.COMPLETED && status != SessionStatus.DISCARDED) {
+                return false;
+            }
+            if (hasUnresolvedJournalEntries(db, id)) {
+                return false;
+            }
+            ContentValues values = new ContentValues();
+            values.putNull("recovery_json");
+            values.putNull("applied_json");
+            values.put("updated_at", nowMs);
+            boolean updated = db.update(
+                    TABLE_SESSIONS, values, "id = ?", new String[]{id}) == 1;
+            if (updated) {
+                db.setTransactionSuccessful();
+            }
+            return updated;
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    /** True when any journal entry of this session still owes resolution. */
+    private boolean hasUnresolvedJournalEntries(SQLiteDatabase db, String sessionId) {
+        Cursor cursor = db.query(
+                TABLE_WRITES,
+                new String[]{"operation", "operation_id", "setting_id"},
+                "session_id = ? AND phase NOT IN (?, ?, ?, ?)",
+                new String[]{
+                    sessionId,
+                    WritePhase.DONE.name(),
+                    WritePhase.FAILED_NO_CHANGE.name(),
+                    WritePhase.GUARD_SKIPPED.name(),
+                    WritePhase.SKIPPED_MATCH.name()
+                },
+                null,
+                null,
+                "updated_at ASC");
+        try {
+            while (cursor.moveToNext()) {
+                WriteOperation operation;
+                SettingId settingId = SettingId.fromStableId(cursor.getString(2));
+                try {
+                    operation = WriteOperation.valueOf(cursor.getString(0));
+                } catch (RuntimeException e) {
+                    return true; // Unknown operation text fails closed.
+                }
+                if (settingId == null
+                        || !isEntryResolved(db, sessionId, operation, cursor.getString(1), settingId)) {
+                    return true;
+                }
+            }
+            return false;
+        } finally {
+            cursor.close();
+        }
     }
 
     // ------------------------------------------------------------ obligations
@@ -318,15 +412,25 @@ public final class SessionStore implements AutoCloseable {
         cursor = db.query(
                 TABLE_WRITES,
                 new String[]{"session_id", "operation", "operation_id", "setting_id"},
-                "phase IN (?, ?)",
-                new String[]{WritePhase.INTENT.name(), WritePhase.FAILED_UNVERIFIED.name()},
+                "phase NOT IN (?, ?, ?, ?)",
+                new String[]{
+                    WritePhase.DONE.name(),
+                    WritePhase.FAILED_NO_CHANGE.name(),
+                    WritePhase.GUARD_SKIPPED.name(),
+                    WritePhase.SKIPPED_MATCH.name()
+                },
                 null,
                 null,
                 "updated_at ASC");
         try {
             while (cursor.moveToNext()) {
                 String sessionId = cursor.getString(0);
-                WriteOperation operation = WriteOperation.valueOf(cursor.getString(1));
+                WriteOperation operation;
+                try {
+                    operation = WriteOperation.valueOf(cursor.getString(1));
+                } catch (RuntimeException e) {
+                    return sessionId; // Unknown operation text fails closed.
+                }
                 String operationId = cursor.getString(2);
                 SettingId settingId = SettingId.fromStableId(cursor.getString(3));
                 if (settingId == null || !isEntryResolved(db, sessionId, operation, operationId, settingId)) {
@@ -369,91 +473,133 @@ public final class SessionStore implements AutoCloseable {
         return malformed;
     }
 
+    /**
+     * Latest-event resolution semantics: reconciliations and resolutions for one entry
+     * form a single timeline ordered by (event time, source rank, row id) —
+     * reconciliations rank before resolutions at equal timestamps, since a user
+     * decision at the same millisecond responds to the observation. The entry is
+     * resolved iff the LATEST applicable event is terminal-success; a historical
+     * success superseded by a later CONFLICT/FAILED event does not resolve it.
+     * Session-level {@code DISCARD_SESSION} resolutions participate as events
+     * covering every entry of the session.
+     */
     private boolean isEntryResolved(
             SQLiteDatabase db,
             String sessionId,
             WriteOperation operation,
             String operationId,
             SettingId settingId) {
-        // Session-level discard covers every entry of that session.
-        if (existsResolution(db, sessionId, null, null, null,
-                SessionWriteResolution.Resolution.DISCARD_SESSION.name(), null)) {
-            return true;
+        List<ResolutionEvent> events = new ArrayList<>();
+        collectReconciliationEvents(db, events, sessionId, operation, operationId, settingId);
+        collectResolutionEvents(db, events, sessionId, operation.name(), operationId,
+                settingId.stableId());
+        collectSessionDiscardEvents(db, events, sessionId);
+        if (events.isEmpty()) {
+            return false;
         }
-        // Append-only user resolution with a terminal-success outcome.
-        if (existsResolution(db, sessionId, operation.name(), operationId,
-                settingId.stableId(), null,
-                new String[]{
-                    SessionWriteResolution.Outcome.ACCEPTED.name(),
-                    SessionWriteResolution.Outcome.DONE.name(),
-                    SessionWriteResolution.Outcome.SATISFIED_BY_OBSERVATION.name()
-                })) {
-            return true;
+        events.sort((left, right) -> {
+            int byTime = Long.compare(left.timeMs, right.timeMs);
+            if (byTime != 0) {
+                return byTime;
+            }
+            int byRank = Integer.compare(left.rank, right.rank);
+            return byRank != 0 ? byRank : Long.compare(left.seq, right.seq);
+        });
+        return events.get(events.size() - 1).resolved;
+    }
+
+    private static final class ResolutionEvent {
+        final long timeMs;
+        final int rank; // 0 = reconciliation, 1 = user resolution
+        final long seq;
+        final boolean resolved;
+
+        ResolutionEvent(long timeMs, int rank, long seq, boolean resolved) {
+            this.timeMs = timeMs;
+            this.rank = rank;
+            this.seq = seq;
+            this.resolved = resolved;
         }
-        // System reconciliation: satisfied by observation, or resolved by a named retry.
+    }
+
+    private void collectReconciliationEvents(
+            SQLiteDatabase db,
+            List<ResolutionEvent> events,
+            String sessionId,
+            WriteOperation operation,
+            String operationId,
+            SettingId settingId) {
         Cursor cursor = db.query(
                 TABLE_RECONCILIATIONS,
-                new String[]{"COUNT(*)"},
-                "session_id = ? AND operation = ? AND operation_id = ? AND setting_id = ? "
-                        + "AND classification IN (?, ?)",
-                new String[]{
-                    sessionId, operation.name(), operationId, settingId.stableId(),
-                    ReconciliationClass.SATISFIED_BY_OBSERVATION.name(),
-                    ReconciliationClass.RESOLVED_BY_RETRY.name()
-                },
+                new String[]{"id", "classification", "recorded_at_ms"},
+                "session_id = ? AND operation = ? AND operation_id = ? AND setting_id = ?",
+                new String[]{sessionId, operation.name(), operationId, settingId.stableId()},
                 null,
                 null,
                 null);
         try {
-            return cursor.moveToFirst() && cursor.getInt(0) > 0;
+            while (cursor.moveToNext()) {
+                String classification = cursor.getString(1);
+                boolean resolved =
+                        ReconciliationClass.SATISFIED_BY_OBSERVATION.name().equals(classification)
+                                || ReconciliationClass.RESOLVED_BY_RETRY.name().equals(classification);
+                events.add(new ResolutionEvent(
+                        cursor.getLong(2), 0, cursor.getLong(0), resolved));
+            }
         } finally {
             cursor.close();
         }
     }
 
-    private boolean existsResolution(
+    private void collectResolutionEvents(
             SQLiteDatabase db,
+            List<ResolutionEvent> events,
             String sessionId,
             String refOperation,
             String refOperationId,
-            String settingId,
-            String resolution,
-            String[] outcomes) {
-        StringBuilder selection = new StringBuilder("session_id = ?");
-        List<String> args = new ArrayList<>();
-        args.add(sessionId);
-        if (refOperation != null) {
-            selection.append(" AND ref_operation = ?");
-            args.add(refOperation);
-        }
-        if (refOperationId != null) {
-            selection.append(" AND ref_operation_id = ?");
-            args.add(refOperationId);
-        }
-        if (settingId != null) {
-            selection.append(" AND setting_id = ?");
-            args.add(settingId);
-        }
-        if (resolution != null) {
-            selection.append(" AND resolution = ?");
-            args.add(resolution);
-        }
-        if (outcomes != null) {
-            selection.append(" AND outcome IN (");
-            for (int i = 0; i < outcomes.length; i++) {
-                if (i > 0) {
-                    selection.append(',');
-                }
-                selection.append('?');
-                args.add(outcomes[i]);
-            }
-            selection.append(')');
-        }
+            String settingId) {
         Cursor cursor = db.query(
-                TABLE_RESOLUTIONS, new String[]{"COUNT(*)"}, selection.toString(),
-                args.toArray(new String[0]), null, null, null);
+                TABLE_RESOLUTIONS,
+                new String[]{"id", "outcome", "resolved_at_ms"},
+                "session_id = ? AND ref_operation = ? AND ref_operation_id = ? AND setting_id = ?",
+                new String[]{sessionId, refOperation, refOperationId, settingId},
+                null,
+                null,
+                null);
         try {
-            return cursor.moveToFirst() && cursor.getInt(0) > 0;
+            while (cursor.moveToNext()) {
+                String outcome = cursor.getString(1);
+                boolean resolved =
+                        SessionWriteResolution.Outcome.ACCEPTED.name().equals(outcome)
+                                || SessionWriteResolution.Outcome.DONE.name().equals(outcome)
+                                || SessionWriteResolution.Outcome.SATISFIED_BY_OBSERVATION.name()
+                                        .equals(outcome);
+                events.add(new ResolutionEvent(
+                        cursor.getLong(2), 1, cursor.getLong(0), resolved));
+            }
+        } finally {
+            cursor.close();
+        }
+    }
+
+    private void collectSessionDiscardEvents(
+            SQLiteDatabase db, List<ResolutionEvent> events, String sessionId) {
+        Cursor cursor = db.query(
+                TABLE_RESOLUTIONS,
+                new String[]{"id", "outcome", "resolved_at_ms"},
+                "session_id = ? AND resolution = ?",
+                new String[]{
+                    sessionId, SessionWriteResolution.Resolution.DISCARD_SESSION.name()},
+                null,
+                null,
+                null);
+        try {
+            while (cursor.moveToNext()) {
+                boolean resolved = SessionWriteResolution.Outcome.ACCEPTED.name()
+                        .equals(cursor.getString(1));
+                events.add(new ResolutionEvent(
+                        cursor.getLong(2), 1, cursor.getLong(0), resolved));
+            }
         } finally {
             cursor.close();
         }
@@ -464,6 +610,10 @@ public final class SessionStore implements AutoCloseable {
     /** Appends one attempt row. The key must be new: retries use a fresh operation id. */
     public synchronized void appendWrite(SessionWrite write) {
         Objects.requireNonNull(write, "write");
+        if (write.phase != WritePhase.INTENT) {
+            throw new IllegalArgumentException(
+                    "Journal rows must start as INTENT; terminal phases are reached via advanceWritePhase");
+        }
         SQLiteDatabase db = helper.getWritableDatabase();
         try {
             db.insertOrThrow(TABLE_WRITES, null, writeToValues(write));

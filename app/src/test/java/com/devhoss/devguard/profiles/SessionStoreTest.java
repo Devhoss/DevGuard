@@ -96,6 +96,16 @@ public class SessionStoreTest {
                 expected, intended, 1_700_000_100_000L);
     }
 
+    /** Creates a PREPARING session then transitions it, mirroring lifecycle order. */
+    private Session createInStatus(SessionStatus status) {
+        Session created = store.createSession(sampleSession("Temp"));
+        if (status != SessionStatus.PREPARING) {
+            assertTrue(store.transitionStatus(
+                    created.id, EnumSet.of(SessionStatus.PREPARING), status, 1L));
+        }
+        return store.getSession(created.id);
+    }
+
     @Before
     public void setUp() {
         context = RuntimeEnvironment.getApplication();
@@ -119,8 +129,7 @@ public class SessionStoreTest {
 
     @Test
     public void secondSessionBlockedWhileFirstIsNonTerminal() {
-        Session first = store.createSession(
-                sampleSession("First").withStatus(SessionStatus.ACTIVE, 1_700_000_050_000L));
+        Session first = createInStatus(SessionStatus.ACTIVE);
         SessionConflictException thrown = assertThrows(SessionConflictException.class,
                 () -> store.createSession(sampleSession("Second")));
         assertEquals(first.id, thrown.blockingSessionId());
@@ -159,8 +168,7 @@ public class SessionStoreTest {
 
     @Test
     public void conditionalExtendOnlyFromActiveWithMatchingDeadline() {
-        Session created = store.createSession(
-                sampleSession("Temp").withStatus(SessionStatus.ACTIVE, 1L));
+        Session created = createInStatus(SessionStatus.ACTIVE);
         long ends = created.endsAtWallMs;
 
         assertFalse(store.extendDeadline(created.id, ends + 1, ends + 60_000L, 1, 2L));
@@ -225,8 +233,7 @@ public class SessionStoreTest {
 
     @Test
     public void retryChainOrphansResolveWithoutMutatingOriginals() {
-        Session created = store.createSession(
-                sampleSession("Temp").withStatus(SessionStatus.FAILED, 1L));
+        Session created = createInStatus(SessionStatus.FAILED);
         String orphanSetting = SettingId.WINDOW_ANIMATION_SCALE.stableId();
 
         store.appendWrite(intent(
@@ -240,12 +247,14 @@ public class SessionStoreTest {
                 created.id, WriteOperation.RESTORE, "op-2",
                 SettingId.WINDOW_ANIMATION_SCALE, "op-1",
                 SettingValue.ofFloat(0.5f), SettingValue.ofFloat(0.75f)));
-        store.appendWrite(SessionWrite.intent(
+        store.appendWrite(intent(
                 created.id, WriteOperation.RESTORE, "op-3",
                 SettingId.WINDOW_ANIMATION_SCALE, "op-2",
-                SettingValue.ofFloat(0.5f), SettingValue.ofFloat(0.75f),
-                1_700_000_300_000L).withPhase(
-                        WritePhase.DONE, SettingValue.ofFloat(0.75f), 1_700_000_300_001L));
+                SettingValue.ofFloat(0.5f), SettingValue.ofFloat(0.75f)));
+        assertTrue(store.advanceWritePhase(
+                created.id, WriteOperation.RESTORE, "op-3",
+                SettingId.WINDOW_ANIMATION_SCALE,
+                WritePhase.DONE, SettingValue.ofFloat(0.75f), 1_700_000_300_001L));
         assertTrue(store.hasUnresolvedObligation());
 
         // Successful retry resolves the whole chain via append-only reconciliations.
@@ -273,13 +282,15 @@ public class SessionStoreTest {
 
     @Test
     public void failedUnverifiedBlocksUntilExplicitResolution() {
-        Session created = store.createSession(
-                sampleSession("Temp").withStatus(SessionStatus.FAILED, 1L));
-        store.appendWrite(SessionWrite.intent(
+        Session created = createInStatus(SessionStatus.FAILED);
+        store.appendWrite(intent(
                 created.id, WriteOperation.APPLY, "op-1",
                 SettingId.WINDOW_ANIMATION_SCALE, null,
-                SettingValue.ofFloat(1.0f), SettingValue.ofFloat(0.5f), 10L)
-                .withPhase(WritePhase.FAILED_UNVERIFIED, SettingValue.ofFloat(0.7f), 11L));
+                SettingValue.ofFloat(1.0f), SettingValue.ofFloat(0.5f)));
+        assertTrue(store.advanceWritePhase(
+                created.id, WriteOperation.APPLY, "op-1",
+                SettingId.WINDOW_ANIMATION_SCALE,
+                WritePhase.FAILED_UNVERIFIED, SettingValue.ofFloat(0.7f), 11L));
         assertTrue(store.hasUnresolvedObligation());
 
         store.appendResolution(new SessionWriteResolution(
@@ -296,8 +307,7 @@ public class SessionStoreTest {
 
     @Test
     public void satisfiedByObservationClearsOrphan() {
-        Session created = store.createSession(
-                sampleSession("Temp").withStatus(SessionStatus.FAILED, 1L));
+        Session created = createInStatus(SessionStatus.FAILED);
         store.appendWrite(intent(
                 created.id, WriteOperation.RESTORE, "op-1",
                 SettingId.USB_DEBUGGING, null,
@@ -315,8 +325,7 @@ public class SessionStoreTest {
 
     @Test
     public void clearRecoveryPayloadKeepsRequestedAndJournals() {
-        Session created = store.createSession(sampleSession("Temp")
-                .withStatus(SessionStatus.COMPLETED, 5L));
+        Session created = createInStatus(SessionStatus.COMPLETED);
         // Rebuild through the store's own update path for applied_json.
         assertTrue(store.updateAppliedConfig(created.id, requestedConfig(), 6L));
 
@@ -356,6 +365,180 @@ public class SessionStoreTest {
         assertTrue(store.findMalformedSessionIds().contains("broken-session"));
         assertTrue(store.hasUnresolvedObligation());
         assertEquals("broken-session", store.findBlockingSessionId());
+    }
+
+    @Test
+    public void latestReconciliationDeterminesResolution() {
+        Session created = createInStatus(SessionStatus.FAILED);
+        store.appendWrite(intent(
+                created.id, WriteOperation.RESTORE, "op-1",
+                SettingId.WINDOW_ANIMATION_SCALE, null,
+                SettingValue.ofFloat(0.5f), SettingValue.ofFloat(0.75f)));
+        assertTrue(store.hasUnresolvedObligation());
+
+        store.appendReconciliation(new SessionWriteReconciliation(
+                created.id, WriteOperation.RESTORE, "op-1",
+                SettingId.WINDOW_ANIMATION_SCALE,
+                ReconciliationClass.SATISFIED_BY_OBSERVATION, null,
+                SettingValue.ofFloat(0.75f), 100L));
+        assertFalse(store.hasUnresolvedObligation());
+
+        // A later CONFLICT observation supersedes the earlier satisfaction.
+        store.appendReconciliation(new SessionWriteReconciliation(
+                created.id, WriteOperation.RESTORE, "op-1",
+                SettingId.WINDOW_ANIMATION_SCALE,
+                ReconciliationClass.CONFLICT, null,
+                SettingValue.ofFloat(0.9f), 200L));
+        assertTrue(store.hasUnresolvedObligation());
+
+        store.appendReconciliation(new SessionWriteReconciliation(
+                created.id, WriteOperation.RESTORE, "op-1",
+                SettingId.WINDOW_ANIMATION_SCALE,
+                ReconciliationClass.SATISFIED_BY_OBSERVATION, null,
+                SettingValue.ofFloat(0.75f), 300L));
+        assertFalse(store.hasUnresolvedObligation());
+    }
+
+    @Test
+    public void latestResolutionDeterminesResolution() {
+        Session created = createInStatus(SessionStatus.FAILED);
+        store.appendWrite(intent(
+                created.id, WriteOperation.APPLY, "op-1",
+                SettingId.WINDOW_ANIMATION_SCALE, null,
+                SettingValue.ofFloat(1.0f), SettingValue.ofFloat(0.5f)));
+        assertTrue(store.advanceWritePhase(
+                created.id, WriteOperation.APPLY, "op-1",
+                SettingId.WINDOW_ANIMATION_SCALE,
+                WritePhase.FAILED_UNVERIFIED, SettingValue.ofFloat(0.7f), 11L));
+        assertTrue(store.hasUnresolvedObligation());
+
+        store.appendResolution(new SessionWriteResolution(
+                created.id, WriteOperation.APPLY, "op-1",
+                SettingId.WINDOW_ANIMATION_SCALE,
+                SessionWriteResolution.Resolution.ACCEPT_CURRENT,
+                SessionWriteResolution.Outcome.ACCEPTED,
+                SettingValue.ofFloat(0.7f), 100L));
+        assertFalse(store.hasUnresolvedObligation());
+
+        // A later failed restore-original attempt reopens the obligation.
+        store.appendResolution(new SessionWriteResolution(
+                created.id, WriteOperation.APPLY, "op-1",
+                SettingId.WINDOW_ANIMATION_SCALE,
+                SessionWriteResolution.Resolution.RESTORE_ORIGINAL,
+                SessionWriteResolution.Outcome.FAILED_UNVERIFIED,
+                SettingValue.ofFloat(0.7f), 200L));
+        assertTrue(store.hasUnresolvedObligation());
+
+        store.appendResolution(new SessionWriteResolution(
+                created.id, WriteOperation.APPLY, "op-1",
+                SettingId.WINDOW_ANIMATION_SCALE,
+                SessionWriteResolution.Resolution.RESTORE_ORIGINAL,
+                SessionWriteResolution.Outcome.DONE,
+                SettingValue.ofFloat(1.0f), 300L));
+        assertFalse(store.hasUnresolvedObligation());
+    }
+
+    @Test
+    public void clearRecoveryPayloadRefusesUnresolvedStates() {
+        SessionStatus[] refused = {
+            SessionStatus.PREPARING,
+            SessionStatus.ACTIVE,
+            SessionStatus.RESTORE_FAILED,
+            SessionStatus.COMPLETED_WITH_CONFLICTS
+        };
+        for (SessionStatus status : refused) {
+            Session created = createInStatus(status);
+            assertFalse("clear must refuse " + status,
+                    store.clearRecoveryPayload(created.id, 10L));
+            assertNotNull(store.getSession(created.id).recovery);
+            assertTrue(store.transitionStatus(
+                    created.id, EnumSet.of(status), SessionStatus.DISCARDED, 11L));
+        }
+
+        // Even COMPLETED refuses while a journal orphan remains unresolved.
+        Session done = createInStatus(SessionStatus.COMPLETED);
+        store.appendWrite(intent(
+                done.id, WriteOperation.RESTORE, "op-1",
+                SettingId.WINDOW_ANIMATION_SCALE, null,
+                SettingValue.ofFloat(0.5f), SettingValue.ofFloat(0.75f)));
+        assertFalse(store.clearRecoveryPayload(done.id, 12L));
+        assertNotNull(store.getSession(done.id).recovery);
+
+        store.appendReconciliation(new SessionWriteReconciliation(
+                done.id, WriteOperation.RESTORE, "op-1",
+                SettingId.WINDOW_ANIMATION_SCALE,
+                ReconciliationClass.SATISFIED_BY_OBSERVATION, null,
+                SettingValue.ofFloat(0.75f), 13L));
+        assertTrue(store.clearRecoveryPayload(done.id, 14L));
+        assertNull(store.getSession(done.id).recovery);
+    }
+
+    @Test
+    public void createSessionRejectsInvariantViolations() {
+        assertThrows(IllegalArgumentException.class, () -> store.createSession(
+                sampleSession("Temp").withStatus(SessionStatus.ACTIVE, 1L)));
+        assertThrows(IllegalArgumentException.class, () -> store.createSession(
+                Session.prepareNew(
+                        "profile-1", "Temp", requestedConfig(), null,
+                        1_700_000_000_000L, 1_700_000_100_000L, 100_000L, 1L, 7L,
+                        SchedulingMode.EXACT)));
+
+        EnvironmentConfig unknownWindow = EnvironmentConfig.recoveryBuilder()
+                .put(SettingId.DEVELOPER_OPTIONS, SettingValue.ofBoolean(true))
+                .put(SettingId.USB_DEBUGGING, SettingValue.ofBoolean(true))
+                .put(SettingId.WIRELESS_DEBUGGING, SettingValue.ofBoolean(false))
+                .markUnknown(SettingId.WINDOW_ANIMATION_SCALE)
+                .markUnknown(SettingId.TRANSITION_ANIMATION_SCALE)
+                .markUnknown(SettingId.ANIMATOR_DURATION_SCALE)
+                .build();
+        assertThrows(IllegalArgumentException.class, () -> store.createSession(
+                Session.prepareNew(
+                        "profile-1", "Temp", requestedConfig(), unknownWindow,
+                        1_700_000_000_000L, 1_700_000_100_000L, 100_000L, 1L, 7L,
+                        SchedulingMode.EXACT)));
+
+        // A profile-kind config passed as recovery is also rejected.
+        assertThrows(IllegalArgumentException.class, () -> store.createSession(
+                Session.prepareNew(
+                        "profile-1", "Temp", requestedConfig(), requestedConfig(),
+                        1_700_000_000_000L, 1_700_000_100_000L, 100_000L, 1L, 7L,
+                        SchedulingMode.EXACT)));
+
+        assertTrue(store.listSessions().isEmpty());
+    }
+
+    @Test
+    public void appendWriteRejectsTerminalPhase() {
+        Session created = store.createSession(sampleSession("Temp"));
+        SessionWrite terminal = intent(
+                created.id, WriteOperation.APPLY, "op-1",
+                SettingId.WINDOW_ANIMATION_SCALE, null,
+                SettingValue.ofFloat(1.0f), SettingValue.ofFloat(0.5f))
+                .withPhase(WritePhase.DONE, SettingValue.ofFloat(0.5f), 5L);
+        assertThrows(IllegalArgumentException.class, () -> store.appendWrite(terminal));
+        assertTrue(store.listWrites(created.id).isEmpty());
+    }
+
+    @Test
+    public void unknownJournalPhaseBlocksAsObligation() {
+        Session created = createInStatus(SessionStatus.FAILED);
+        SQLiteDatabase db = context.openOrCreateDatabase(
+                ProfileStore.DATABASE_NAME, Context.MODE_PRIVATE, null);
+        ContentValues values = new ContentValues();
+        values.put("session_id", created.id);
+        values.put("operation", "APPLY");
+        values.put("operation_id", "op-garbage");
+        values.put("setting_id", SettingId.WINDOW_ANIMATION_SCALE.stableId());
+        values.put("intended_json", "{\"kind\":\"FLOAT\",\"value\":0.5}");
+        values.put("phase", "GARBAGE_PHASE");
+        values.put("updated_at", 1L);
+        db.insertOrThrow("session_writes", null, values);
+        db.close();
+
+        // Undecodable row is hidden from listWrites but must fail closed as obligation.
+        assertTrue(store.listWrites(created.id).isEmpty());
+        assertTrue(store.hasUnresolvedObligation());
+        assertEquals(created.id, store.findBlockingSessionId());
     }
 
     @Test
