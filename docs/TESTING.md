@@ -284,10 +284,11 @@ from the foundation stack is removed everywhere (engine, validator, preview, edi
 ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
 ```
 
-BUILD SUCCESSFUL. **133 tests, 0 failures** (126 through the foundation stack, plus 7 new:
+BUILD SUCCESSFUL. **136 tests, 0 failures** (126 through the foundation stack, plus 10 new:
 4 provider-level float-write tests — exact round-trip incl. `0.0`, permission-denied writes
-nothing, Faults rejection writes nothing; 2 net new controller tests for verified
-animation apply, refused→PARTIAL, and no-permission→no-writes, replacing the old deferred
+nothing, Faults rejection writes nothing; 5 net new controller tests — verified animation
+apply, refused→PARTIAL, no-permission→no-writes, Developer-Options-off independence, write
+ordering before master-switch-off, and tolerance no-op, replacing the old deferred
 test; 1 legacy pin that a Safe Mode round trip leaves all three scales byte-identical).
 Deferred-behaviour assertions in validator/diff/pipeline tests were flipped to the new
 verified-apply expectations. Debug APK 160,254 bytes; release APK 100,804 bytes; release

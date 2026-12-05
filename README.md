@@ -184,7 +184,7 @@ test-only dependencies, nothing extra ships in the APK):
 ./gradlew :app:testDebugUnitTest
 ```
 
-133 tests cover the typed config model, the application engine, profile storage and
+136 tests cover the typed config model, the application engine, profile storage and
 pipeline, and the legacy Safe Mode/snapshot contracts. See
 [`docs/TESTING.md`](docs/TESTING.md) for the Foundation & Profiles stack results, the
 real-device checks performed, and the full legacy regression checklist still to run on

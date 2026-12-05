@@ -268,6 +268,66 @@ public class EnvironmentControllerTest {
     }
 
     @Test
+    public void appliesAnimationScalesWhileDeveloperOptionsOff() {
+        // Animation scales are independent of the master switch: applying one must not
+        // require (or cause) Developer Options to be enabled.
+        FakeGateway gateway = new FakeGateway()
+                .with(SettingId.DEVELOPER_OPTIONS, false);
+        gateway.values.put(SettingId.WINDOW_ANIMATION_SCALE, SettingValue.ofFloat(1.0f));
+        EnvironmentConfig config = config(
+                SettingId.WINDOW_ANIMATION_SCALE, 0.5f);
+
+        OperationResult result = EnvironmentController.apply(gateway, config, 35);
+
+        assertEquals(OperationResult.Status.SUCCESS, result.status);
+        assertEquals(OperationResult.SettingStatus.APPLIED,
+                result.forId(SettingId.WINDOW_ANIMATION_SCALE).status);
+        assertEquals(List.of(SettingId.WINDOW_ANIMATION_SCALE), gateway.writes);
+        assertFalse(gateway.values.get(SettingId.DEVELOPER_OPTIONS).asBoolean());
+    }
+
+    @Test
+    public void animationWritesHappenBeforeDeveloperOptionsIsDisabled() {
+        FakeGateway gateway = new FakeGateway()
+                .with(SettingId.DEVELOPER_OPTIONS, true)
+                .with(SettingId.USB_DEBUGGING, true);
+        gateway.values.put(SettingId.WINDOW_ANIMATION_SCALE, SettingValue.ofFloat(1.0f));
+        gateway.values.put(SettingId.ANIMATOR_DURATION_SCALE, SettingValue.ofFloat(1.0f));
+        EnvironmentConfig config = config(
+                SettingId.DEVELOPER_OPTIONS, false,
+                SettingId.WINDOW_ANIMATION_SCALE, 0.5f,
+                SettingId.ANIMATOR_DURATION_SCALE, 0.75f);
+
+        OperationResult result = EnvironmentController.apply(gateway, config, 35);
+
+        assertEquals(OperationResult.Status.SUCCESS, result.status);
+        assertEquals(
+                List.of(
+                        SettingId.WINDOW_ANIMATION_SCALE,
+                        SettingId.ANIMATOR_DURATION_SCALE,
+                        SettingId.DEVELOPER_OPTIONS),
+                gateway.writes);
+    }
+
+    @Test
+    public void animationWithinToleranceIsAlreadyMatchingWithNoWrites() {
+        FakeGateway gateway = new FakeGateway()
+                .with(SettingId.DEVELOPER_OPTIONS, true);
+        // 0.5005 differs from the requested 0.5 by less than MATCH_TOLERANCE (0.001):
+        // providers do not round-trip float32 bit-exactly, so this is a no-op match.
+        gateway.values.put(SettingId.WINDOW_ANIMATION_SCALE, SettingValue.ofFloat(0.5005f));
+        EnvironmentConfig config = config(
+                SettingId.WINDOW_ANIMATION_SCALE, 0.5f);
+
+        OperationResult result = EnvironmentController.apply(gateway, config, 35);
+
+        assertEquals(OperationResult.Status.SUCCESS, result.status);
+        assertEquals(OperationResult.SettingStatus.ALREADY_MATCHES,
+                result.forId(SettingId.WINDOW_ANIMATION_SCALE).status);
+        assertTrue(gateway.writes.isEmpty());
+    }
+
+    @Test
     public void refusedAnimationWriteIsPartialAndNamed() {
         FakeGateway gateway = new FakeGateway()
                 .with(SettingId.DEVELOPER_OPTIONS, true);
