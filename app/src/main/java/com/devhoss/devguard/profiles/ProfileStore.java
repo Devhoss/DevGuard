@@ -546,6 +546,7 @@ public final class ProfileStore implements AutoCloseable {
             db.execSQL(
                     "CREATE TABLE session_write_reconciliations ("
                             + "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                            + "event_seq INTEGER NOT NULL, "
                             + "session_id TEXT NOT NULL, "
                             + "operation TEXT NOT NULL, "
                             + "operation_id TEXT NOT NULL, "
@@ -558,6 +559,7 @@ public final class ProfileStore implements AutoCloseable {
             db.execSQL(
                     "CREATE TABLE session_write_resolutions ("
                             + "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                            + "event_seq INTEGER NOT NULL, "
                             + "session_id TEXT NOT NULL, "
                             + "ref_operation TEXT, "
                             + "ref_operation_id TEXT, "

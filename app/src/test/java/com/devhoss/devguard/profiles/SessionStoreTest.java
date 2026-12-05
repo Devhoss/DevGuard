@@ -542,6 +542,139 @@ public class SessionStoreTest {
     }
 
     @Test
+    public void monotonicEventOrderBeatsWallClock() {
+        Session created = createInStatus(SessionStatus.FAILED);
+        store.appendWrite(intent(
+                created.id, WriteOperation.RESTORE, "op-1",
+                SettingId.WINDOW_ANIMATION_SCALE, null,
+                SettingValue.ofFloat(0.5f), SettingValue.ofFloat(0.75f)));
+
+        // Persisted FIRST but carrying the LATER wall-clock timestamp.
+        store.appendResolution(new SessionWriteResolution(
+                created.id, WriteOperation.RESTORE, "op-1",
+                SettingId.WINDOW_ANIMATION_SCALE,
+                SessionWriteResolution.Resolution.ACCEPT_CURRENT,
+                SessionWriteResolution.Outcome.ACCEPTED,
+                SettingValue.ofFloat(0.75f), 300L));
+        assertFalse(store.hasUnresolvedObligation());
+
+        // Persisted SECOND with an EARLIER wall-clock time: persistence order wins,
+        // so this later conflict reopens the obligation despite its older timestamp.
+        store.appendReconciliation(new SessionWriteReconciliation(
+                created.id, WriteOperation.RESTORE, "op-1",
+                SettingId.WINDOW_ANIMATION_SCALE,
+                ReconciliationClass.CONFLICT, null,
+                SettingValue.ofFloat(0.9f), 100L));
+        assertTrue(store.hasUnresolvedObligation());
+
+        store.appendResolution(new SessionWriteResolution(
+                created.id, WriteOperation.RESTORE, "op-1",
+                SettingId.WINDOW_ANIMATION_SCALE,
+                SessionWriteResolution.Resolution.ACCEPT_CURRENT,
+                SessionWriteResolution.Outcome.ACCEPTED,
+                SettingValue.ofFloat(0.9f), 50L));
+        assertFalse(store.hasUnresolvedObligation());
+    }
+
+    @Test
+    public void doneEntryWithLaterConflictBlocksAndClears() {
+        Session created = createInStatus(SessionStatus.COMPLETED);
+        store.appendWrite(intent(
+                created.id, WriteOperation.APPLY, "op-1",
+                SettingId.WINDOW_ANIMATION_SCALE, null,
+                SettingValue.ofFloat(1.0f), SettingValue.ofFloat(0.5f)));
+        assertTrue(store.advanceWritePhase(
+                created.id, WriteOperation.APPLY, "op-1",
+                SettingId.WINDOW_ANIMATION_SCALE,
+                WritePhase.DONE, SettingValue.ofFloat(0.5f), 10L));
+        assertFalse(store.hasUnresolvedObligation());
+        assertTrue(store.clearRecoveryPayload(created.id, 11L));
+        // Restore the payload-visible state for the conflict assertions below by
+        // verifying the cleared session still blocks nothing, then use a fresh session.
+        Session conflicted = createInStatus(SessionStatus.COMPLETED);
+        store.appendWrite(intent(
+                conflicted.id, WriteOperation.APPLY, "op-1",
+                SettingId.WINDOW_ANIMATION_SCALE, null,
+                SettingValue.ofFloat(1.0f), SettingValue.ofFloat(0.5f)));
+        assertTrue(store.advanceWritePhase(
+                conflicted.id, WriteOperation.APPLY, "op-1",
+                SettingId.WINDOW_ANIMATION_SCALE,
+                WritePhase.DONE, SettingValue.ofFloat(0.5f), 20L));
+        assertFalse(store.hasUnresolvedObligation());
+
+        store.appendReconciliation(new SessionWriteReconciliation(
+                conflicted.id, WriteOperation.APPLY, "op-1",
+                SettingId.WINDOW_ANIMATION_SCALE,
+                ReconciliationClass.CONFLICT, null,
+                SettingValue.ofFloat(0.9f), 100L));
+        assertTrue(store.hasUnresolvedObligation());
+        assertEquals(conflicted.id, store.findBlockingSessionId());
+        assertThrows(SessionConflictException.class,
+                () -> store.createSession(sampleSession("Blocked")));
+        assertFalse(store.clearRecoveryPayload(conflicted.id, 101L));
+        assertNotNull(store.getSession(conflicted.id).recovery);
+
+        store.appendResolution(new SessionWriteResolution(
+                conflicted.id, WriteOperation.APPLY, "op-1",
+                SettingId.WINDOW_ANIMATION_SCALE,
+                SessionWriteResolution.Resolution.ACCEPT_CURRENT,
+                SessionWriteResolution.Outcome.ACCEPTED,
+                SettingValue.ofFloat(0.9f), 200L));
+        assertFalse(store.hasUnresolvedObligation());
+        assertTrue(store.clearRecoveryPayload(conflicted.id, 201L));
+    }
+
+    @Test
+    public void doneRowWithInvalidOperationBlocks() {
+        Session created = createInStatus(SessionStatus.FAILED);
+        insertRawWrite(created.id, "BOGUS_OP", "op-x",
+                SettingId.WINDOW_ANIMATION_SCALE.stableId(),
+                "{\"kind\":\"FLOAT\",\"value\":0.5}", "DONE");
+        assertTrue(store.listWrites(created.id).isEmpty());
+        assertTrue(store.hasUnresolvedObligation());
+        assertEquals(created.id, store.findBlockingSessionId());
+    }
+
+    @Test
+    public void doneRowWithUnknownSettingBlocks() {
+        Session created = createInStatus(SessionStatus.FAILED);
+        insertRawWrite(created.id, "APPLY", "op-x",
+                "NOPE_SETTING",
+                "{\"kind\":\"FLOAT\",\"value\":0.5}", "DONE");
+        assertTrue(store.listWrites(created.id).isEmpty());
+        assertTrue(store.hasUnresolvedObligation());
+        assertEquals(created.id, store.findBlockingSessionId());
+    }
+
+    @Test
+    public void doneRowWithMalformedValueBlocks() {
+        Session created = createInStatus(SessionStatus.FAILED);
+        insertRawWrite(created.id, "APPLY", "op-x",
+                SettingId.WINDOW_ANIMATION_SCALE.stableId(),
+                "not json at all", "DONE");
+        assertTrue(store.listWrites(created.id).isEmpty());
+        assertTrue(store.hasUnresolvedObligation());
+        assertEquals(created.id, store.findBlockingSessionId());
+    }
+
+    private void insertRawWrite(
+            String sessionId, String operation, String operationId,
+            String settingId, String intendedJson, String phase) {
+        SQLiteDatabase db = context.openOrCreateDatabase(
+                ProfileStore.DATABASE_NAME, Context.MODE_PRIVATE, null);
+        ContentValues values = new ContentValues();
+        values.put("session_id", sessionId);
+        values.put("operation", operation);
+        values.put("operation_id", operationId);
+        values.put("setting_id", settingId);
+        values.put("intended_json", intendedJson);
+        values.put("phase", phase);
+        values.put("updated_at", 1L);
+        db.insertOrThrow("session_writes", null, values);
+        db.close();
+    }
+
+    @Test
     public void migrationFromSchema2PreservesProfilesAndSeededFlag() {
         String profileConfig = requestedConfig().toJson().toString();
         store.close();
