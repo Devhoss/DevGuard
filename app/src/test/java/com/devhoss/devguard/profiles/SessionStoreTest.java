@@ -744,6 +744,23 @@ public class SessionStoreTest {
         assertNotNull(store.getSession(created.id).recovery);
     }
 
+    @Test
+    public void doneRowWithWrongKindObservedBlocks() {
+        Session created = createInStatus(SessionStatus.COMPLETED);
+        // Expected and intended are valid FLOAT values; only observed is wrong-kind,
+        // so this exercises the observed-kind check independently of the expected one.
+        insertRawWriteFull(created.id, "APPLY", "op-x",
+                SettingId.WINDOW_ANIMATION_SCALE.stableId(),
+                "{\"kind\":\"FLOAT\",\"value\":1.0}",
+                "{\"kind\":\"FLOAT\",\"value\":0.5}",
+                "{\"kind\":\"BOOLEAN\",\"value\":false}", "DONE");
+        assertTrue(store.listWrites(created.id).isEmpty());
+        assertTrue(store.hasUnresolvedObligation());
+        assertEquals(created.id, store.findBlockingSessionId());
+        assertFalse(store.clearRecoveryPayload(created.id, 6L));
+        assertNotNull(store.getSession(created.id).recovery);
+    }
+
     private void insertRawWriteFull(
             String sessionId, String operation, String operationId,
             String settingId, String expectedJson, String intendedJson,
