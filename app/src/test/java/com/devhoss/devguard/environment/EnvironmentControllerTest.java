@@ -472,6 +472,33 @@ public class EnvironmentControllerTest {
     }
 
     @Test
+    public void guardedApplyJournalsPrecheckPermissionFailure() {
+        FakeGateway gateway = new FakeGateway()
+                .with(SettingId.DEVELOPER_OPTIONS, true)
+                .with(SettingId.USB_DEBUGGING, false);
+        gateway.permitted = false;
+        List<String> events = new ArrayList<>();
+        EnvironmentController.WriteJournalListener journal =
+                new EnvironmentController.WriteJournalListener() {
+                    @Override
+                    public void onPrecheckFailed(SettingId id, SettingValue intended, SettingValue observed) {
+                        events.add("precheckFailed:" + id);
+                    }
+                };
+        EnvironmentConfig config = config(SettingId.USB_DEBUGGING, true);
+
+        OperationResult result = EnvironmentController.applyGuarded(
+                gateway, config, 35,
+                Map.of(SettingId.USB_DEBUGGING, SettingValue.ofBoolean(false)), journal);
+
+        assertEquals(OperationResult.Status.FAILURE, result.status);
+        assertEquals(OperationResult.Reason.MISSING_PERMISSION,
+                result.forId(SettingId.USB_DEBUGGING).reason);
+        assertTrue(gateway.writes.isEmpty());
+        assertEquals(List.of("precheckFailed:USB_DEBUGGING"), events);
+    }
+
+    @Test
     public void debuggingOnWithDevOptionsOffFailsWithoutWriting() {
         FakeGateway gateway = new FakeGateway()
                 .with(SettingId.DEVELOPER_OPTIONS, false)

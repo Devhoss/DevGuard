@@ -162,6 +162,10 @@ public final class EnvironmentController {
         default void onSkippedMatch(SettingId id, SettingValue intended) {
         }
 
+        /** A setting rejected in precheck (unsupported / no permission): no write attempted. */
+        default void onPrecheckFailed(SettingId id, SettingValue intended, SettingValue observed) {
+        }
+
         default void onWriteConfirmed(SettingId id, SettingValue intended, SettingValue after) {
         }
 
@@ -346,6 +350,9 @@ public final class EnvironmentController {
             return notRequested(id, entry.current);
         }
         if (!SettingRegistry.isSupportedAt(id, sdkInt)) {
+            if (journal != null) {
+                journal.onPrecheckFailed(id, requested, entry.current);
+            }
             return new OperationResult.SettingResult(
                     id,
                     OperationResult.SettingStatus.UNSUPPORTED,
@@ -355,6 +362,9 @@ public final class EnvironmentController {
                     entry.current);
         }
         if (!isEngineSupported(id) || !gateway.isWritable(id)) {
+            if (journal != null) {
+                journal.onPrecheckFailed(id, requested, entry.current);
+            }
             return new OperationResult.SettingResult(
                     id,
                     OperationResult.SettingStatus.UNSUPPORTED,
@@ -378,6 +388,9 @@ public final class EnvironmentController {
         // CURRENT_UNKNOWN and WILL_CHANGE both proceed to a verified write attempt,
         // except that a missing permission is reported without touching the device.
         if (!permitted) {
+            if (journal != null) {
+                journal.onPrecheckFailed(id, requested, entry.current);
+            }
             return new OperationResult.SettingResult(
                     id,
                     OperationResult.SettingStatus.FAILED,

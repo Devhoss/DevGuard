@@ -1,5 +1,6 @@
 package com.devhoss.devguard.sessions;
 
+import com.devhoss.devguard.environment.ConfigValidator;
 import com.devhoss.devguard.environment.EnvironmentConfig;
 import com.devhoss.devguard.environment.EnvironmentController;
 import com.devhoss.devguard.environment.OperationResult;
@@ -160,6 +161,7 @@ public final class SessionController {
             store.transitionStatus(
                     session.id, EnumSet.of(SessionStatus.PREPARING),
                     SessionStatus.FAILED, wallNow);
+            scheduler.cancelAll(session.id);
             throw new SessionSchedulingException(
                     "Session alarms could not be installed; nothing was changed");
         }
@@ -238,6 +240,14 @@ public final class SessionController {
     }
 
     private void reconcileApplying(Session session) {
+        if (ConfigValidator.validate(session.requested, sdk()).hasErrors()) {
+            store.updateResultJson(session.id, "{\"error\":\"invalid_config\"}", now());
+            store.transitionStatus(
+                    session.id, EnumSet.of(SessionStatus.APPLYING),
+                    SessionStatus.FAILED, now());
+            scheduler.cancelAll(session.id);
+            return;
+        }
         List<SessionWrite> applyWrites = writesFor(session.id, WriteOperation.APPLY);
         for (SessionWrite write : applyWrites) {
             if (write.phase == WritePhase.INTENT) {
@@ -331,7 +341,7 @@ public final class SessionController {
             }
             if (entry.phase != WritePhase.DONE) {
                 if (!isJournalEntryCleared(entry, reconciliations, store.listResolutions(session.id))) {
-                    entries.add(RestoreEntry.conflict(id, before, entry.observed,
+                    entries.add(RestoreEntry.conflict(id, entry.operationId, before, entry.observed,
                             current.get(id), true));
                 }
                 continue;
@@ -342,24 +352,24 @@ public final class SessionController {
             }
             if (satisfiedByObservation.contains(id)) {
                 RestoreEntry satisfied =
-                        RestoreEntry.satisfied(id, before, appliedAfter, current.get(id));
+                        RestoreEntry.satisfied(id, entry.operationId, before, appliedAfter, current.get(id));
                 satisfied.outcome = RestoreOutcome.SATISFIED_BY_OBSERVATION;
                 entries.add(satisfied);
                 continue;
             }
             if (restoreConflicts.contains(id)) {
-                entries.add(RestoreEntry.conflict(id, before, appliedAfter, current.get(id), false));
+                entries.add(RestoreEntry.conflict(id, entry.operationId, before, appliedAfter, current.get(id), false));
                 continue;
             }
             SettingValue live = current.get(id);
             if (valuesMatch(live, before)) {
-                entries.add(RestoreEntry.satisfied(id, before, appliedAfter, live));
+                entries.add(RestoreEntry.satisfied(id, entry.operationId, before, appliedAfter, live));
             } else if (valuesMatch(live, appliedAfter)) {
-                entries.add(RestoreEntry.eligible(id, before, appliedAfter));
+                entries.add(RestoreEntry.eligible(id, entry.operationId, before, appliedAfter));
                 restoreBuilder.put(id, before);
                 expected.put(id, appliedAfter);
             } else {
-                entries.add(RestoreEntry.conflict(id, before, appliedAfter, live, false));
+                entries.add(RestoreEntry.conflict(id, entry.operationId, before, appliedAfter, live, false));
             }
         }
 
@@ -611,6 +621,7 @@ public final class SessionController {
                 store.transitionStatus(
                         session.id, EnumSet.of(SessionStatus.APPLYING),
                         SessionStatus.FAILED, now());
+                scheduler.cancelAll(session.id);
                 throw new DriftAbort(id);
             }
         }
@@ -620,16 +631,23 @@ public final class SessionController {
         for (SettingId id : session.requested.requestedIds()) {
             expected.put(id, session.recovery.value(id));
         }
-        EnvironmentController.applyGuarded(
+        OperationResult result = EnvironmentController.applyGuarded(
                 gateway, session.requested, sdk(), expected,
                 journalListener(session.id, WriteOperation.APPLY, operationId, null));
 
         List<SessionWrite> entries = writesForOperation(session.id, WriteOperation.APPLY, operationId);
-        SessionStatus target = classifyApply(entries, session.recovery, null);
+        boolean invalidConfig = result.settings.stream()
+                .anyMatch(s -> s.status == OperationResult.SettingStatus.SKIPPED_INVALID);
+        SessionStatus target = invalidConfig
+                ? SessionStatus.FAILED
+                : classifyApply(entries, session.recovery, null, result);
         persistAppliedConfig(session, entries);
         store.updateResultJson(session.id, "{\"phase\":\"apply\"}", now());
         store.transitionStatus(
                 session.id, EnumSet.of(SessionStatus.APPLYING), target, now());
+        if (target == SessionStatus.FAILED || target == SessionStatus.FAILED_INTERRUPTED) {
+            scheduler.cancelAll(session.id);
+        }
         return store.getSession(session.id);
     }
 
@@ -698,11 +716,14 @@ public final class SessionController {
     static SessionStatus classifyApply(
             List<SessionWrite> applyEntries,
             EnvironmentConfig recovery,
-            List<SessionWriteReconciliation> reconciliations) {
+            List<SessionWriteReconciliation> reconciliations,
+            OperationResult result) {
         int changed = 0;
         int ordinaryFailed = 0;
         int unresolved = 0;
+        java.util.Set<SettingId> journaledSettings = new java.util.HashSet<>();
         for (SessionWrite entry : applyEntries) {
+            journaledSettings.add(entry.settingId);
             SettingValue before = recovery == null ? null : recovery.value(entry.settingId);
             switch (entry.phase) {
                 case DONE: {
@@ -728,6 +749,20 @@ public final class SessionController {
                     break;
                 case SKIPPED_MATCH:
                     break;
+            }
+        }
+        if (result != null) {
+            // Defense in depth: any requested setting the journal does not account
+            // for (e.g. outcomes produced before journaling existed for that path)
+            // still counts as an ordinary failure rather than vanishing.
+            for (OperationResult.SettingResult settingResult : result.settings) {
+                if (settingResult.requested != null
+                        && !journaledSettings.contains(settingResult.id)
+                        && (settingResult.status == OperationResult.SettingStatus.FAILED
+                                || settingResult.status == OperationResult.SettingStatus.UNSUPPORTED
+                                || settingResult.status == OperationResult.SettingStatus.SKIPPED_INVALID)) {
+                    ordinaryFailed++;
+                }
             }
         }
         return targetStatus(changed, ordinaryFailed, unresolved);
@@ -818,10 +853,26 @@ public final class SessionController {
 
     private boolean settleIfConflictsResolved(String sessionId) {
         Session session = store.getSession(sessionId);
-        if (session == null || session.status != SessionStatus.COMPLETED_WITH_CONFLICTS) {
+        if (session == null) {
             return false;
         }
-        if (store.hasUnresolvedJournalEntriesForSession(sessionId)) {
+        if (session.status == SessionStatus.FAILED_INTERRUPTED) {
+            if (store.hasUnresolvedJournalEntriesForSession(sessionId)) {
+                return false;
+            }
+            boolean moved = store.transitionStatus(
+                    sessionId, EnumSet.of(SessionStatus.FAILED_INTERRUPTED),
+                    SessionStatus.COMPLETED, now());
+            if (moved) {
+                store.clearRecoveryPayload(sessionId, now());
+                scheduler.cancelAll(sessionId);
+            }
+            return moved;
+        }
+        if (session.status != SessionStatus.COMPLETED_WITH_CONFLICTS) {
+            return false;
+        }
+        if (!allResultConflictsResolved(session)) {
             return false;
         }
         boolean moved = store.transitionStatus(
@@ -831,8 +882,64 @@ public final class SessionController {
                 now());
         if (moved) {
             store.clearRecoveryPayload(sessionId, now());
+            scheduler.cancelAll(sessionId);
         }
         return moved;
+    }
+
+    /**
+     * Every CONFLICT/AMBIGUOUS/FAILED entry in the restore result must be covered by
+     * a terminal-success resolution referencing its original APPLY journal entry
+     * (or a session-level discard). Unparseable results fail closed.
+     */
+    private boolean allResultConflictsResolved(Session session) {
+        if (session.resultJson == null) {
+            return false;
+        }
+        List<SessionWriteResolution> resolutions = store.listResolutions(session.id);
+        for (SessionWriteResolution resolution : resolutions) {
+            if (resolution.resolution == SessionWriteResolution.Resolution.DISCARD_SESSION
+                    && resolution.outcome == SessionWriteResolution.Outcome.ACCEPTED) {
+                return true;
+            }
+        }
+        try {
+            JSONArray entries = new JSONObject(session.resultJson).optJSONArray("entries");
+            if (entries == null) {
+                return false;
+            }
+            for (int i = 0; i < entries.length(); i++) {
+                JSONObject entry = entries.getJSONObject(i);
+                String outcome = entry.optString("outcome");
+                if (outcome.equals("RESTORED")
+                        || outcome.equals("ALREADY_RESTORED")
+                        || outcome.equals("SATISFIED_BY_OBSERVATION")) {
+                    continue;
+                }
+                String setting = entry.optString("setting");
+                String operationId = entry.optString("operationId", null);
+                if (operationId == null || operationId.isEmpty()) {
+                    return false;
+                }
+                boolean covered = false;
+                for (SessionWriteResolution resolution : resolutions) {
+                    if (resolution.refOperation == WriteOperation.APPLY
+                            && operationId.equals(resolution.refOperationId)
+                            && resolution.settingId != null
+                            && resolution.settingId.stableId().equals(setting)
+                            && resolution.isTerminalSuccess()) {
+                        covered = true;
+                        break;
+                    }
+                }
+                if (!covered) {
+                    return false;
+                }
+            }
+            return true;
+        } catch (JSONException e) {
+            return false;
+        }
     }
 
     private String latestRestoreOperationId(String sessionId) {
@@ -909,6 +1016,16 @@ public final class SessionController {
             }
 
             @Override
+            public void onPrecheckFailed(SettingId id, SettingValue intended, SettingValue observed) {
+                store.appendWrite(SessionWrite.intent(
+                        sessionId, operation, operationId, id, retryOf,
+                        observed, intended, now()));
+                store.advanceWritePhase(
+                        sessionId, operation, operationId, id,
+                        WritePhase.FAILED_NO_CHANGE, observed, now());
+            }
+
+            @Override
             public void onWriteConfirmed(SettingId id, SettingValue intended, SettingValue after) {
                 store.advanceWritePhase(
                         sessionId, operation, operationId, id,
@@ -934,6 +1051,7 @@ public final class SessionController {
 
     private static final class RestoreEntry {
         final SettingId settingId;
+        final String applyOperationId;
         final SettingValue before;
         final SettingValue appliedAfter;
         SettingValue current;
@@ -941,28 +1059,30 @@ public final class SessionController {
         RestoreOutcome outcome;
 
         RestoreEntry(
-                SettingId settingId, SettingValue before, SettingValue appliedAfter,
+                SettingId settingId, String applyOperationId, SettingValue before,
+                SettingValue appliedAfter,
                 SettingValue current, RestoreOutcome outcome) {
             this.settingId = settingId;
+            this.applyOperationId = applyOperationId;
             this.before = before;
             this.appliedAfter = appliedAfter;
             this.current = current;
             this.outcome = outcome;
         }
 
-        static RestoreEntry eligible(SettingId id, SettingValue before, SettingValue appliedAfter) {
-            return new RestoreEntry(id, before, appliedAfter, appliedAfter, RestoreOutcome.ELIGIBLE);
+        static RestoreEntry eligible(SettingId id, String opId, SettingValue before, SettingValue appliedAfter) {
+            return new RestoreEntry(id, opId, before, appliedAfter, appliedAfter, RestoreOutcome.ELIGIBLE);
         }
 
-        static RestoreEntry satisfied(SettingId id, SettingValue before, SettingValue appliedAfter,
+        static RestoreEntry satisfied(SettingId id, String opId, SettingValue before, SettingValue appliedAfter,
                                       SettingValue current) {
-            return new RestoreEntry(id, before, appliedAfter, current,
+            return new RestoreEntry(id, opId, before, appliedAfter, current,
                     RestoreOutcome.ALREADY_RESTORED);
         }
 
-        static RestoreEntry conflict(SettingId id, SettingValue before, SettingValue appliedAfter,
+        static RestoreEntry conflict(SettingId id, String opId, SettingValue before, SettingValue appliedAfter,
                                      SettingValue current, boolean ambiguous) {
-            return new RestoreEntry(id, before, appliedAfter, current,
+            return new RestoreEntry(id, opId, before, appliedAfter, current,
                     ambiguous ? RestoreOutcome.AMBIGUOUS : RestoreOutcome.CONFLICT);
         }
     }
@@ -973,6 +1093,8 @@ public final class SessionController {
             JSONObject item = new JSONObject();
             try {
                 item.put("setting", entry.settingId.stableId());
+                item.put("operationId",
+                        entry.applyOperationId == null ? JSONObject.NULL : entry.applyOperationId);
                 item.put("outcome", entry.outcome.name());
                 item.put("before", encodeJsonValue(entry.before));
                 item.put("appliedAfter", encodeJsonValue(entry.appliedAfter));

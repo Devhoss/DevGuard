@@ -177,6 +177,7 @@ public class SessionControllerTest {
     private MutableClock clock;
     private AtomicLong elapsed;
     private AtomicLong bootCount;
+    private java.util.concurrent.atomic.AtomicInteger sdkLevel;
     private SessionController controller;
 
     private static Profile profile(String name, EnvironmentConfig config) {
@@ -211,9 +212,10 @@ public class SessionControllerTest {
         clock = new MutableClock();
         elapsed = new AtomicLong(100_000L);
         bootCount = new AtomicLong(7L);
+        sdkLevel = new java.util.concurrent.atomic.AtomicInteger(35);
         controller = new SessionController(
                 gateway, store, scheduler, clock,
-                elapsed::get, bootCount::get, () -> 35);
+                elapsed::get, bootCount::get, sdkLevel::get);
     }
 
     @After
@@ -225,7 +227,7 @@ public class SessionControllerTest {
     private SessionController freshController() {
         return new SessionController(
                 gateway, store, scheduler, clock,
-                elapsed::get, bootCount::get, () -> 35);
+                elapsed::get, bootCount::get, sdkLevel::get);
     }
 
     private void advancePastDeadline(Session session) {
@@ -350,6 +352,7 @@ public class SessionControllerTest {
         Session started = controller.startSession(
                 profile, 15L * 60_000L, SchedulingMode.EXACT);
         assertEquals(SessionStatus.FAILED, started.status);
+        assertTrue(scheduler.cancelAllCalls.contains(started.id));
         assertFalse(store.hasUnresolvedObligation());
 
         Session next = controller.startSession(
@@ -386,6 +389,7 @@ public class SessionControllerTest {
         assertEquals(SettingId.WINDOW_ANIMATION_SCALE, thrown.settingId);
         assertTrue(gateway.writes.isEmpty());
         assertEquals(SessionStatus.FAILED, store.listSessions().get(0).status);
+        assertTrue(scheduler.cancelAllCalls.contains(store.listSessions().get(0).id));
     }
 
     @Test
@@ -587,5 +591,122 @@ public class SessionControllerTest {
         Session extended = store.getSession(started.id);
         assertEquals(SchedulingMode.EXACT_FALLBACK, extended.schedulingMode);
         assertEquals(1, extended.scheduledGeneration);
+    }
+
+    @Test
+    public void allPermissionDeniedFailsCleanlyWithoutObligation() {
+        gateway.permitted = false;
+        Profile profile = profile("NoPerm", config(
+                SettingId.DEVELOPER_OPTIONS, true,
+                SettingId.WINDOW_ANIMATION_SCALE, 0.5f));
+
+        Session started = controller.startSession(
+                profile, 15L * 60_000L, SchedulingMode.EXACT);
+
+        assertEquals(SessionStatus.FAILED, started.status);
+        assertTrue(gateway.writes.isEmpty());
+        assertTrue(scheduler.cancelAllCalls.contains(started.id));
+        for (SessionWrite write : store.listWrites(started.id)) {
+            assertEquals(WritePhase.FAILED_NO_CHANGE, write.phase);
+        }
+        assertEquals(2, store.listWrites(started.id).size());
+        assertFalse(store.hasUnresolvedObligation());
+    }
+
+    @Test
+    public void unsupportedWirelessIsPartialAndRestoresProvenOnly() {
+        sdkLevel.set(29);
+        Profile profile = profile("Wireless29", config(
+                SettingId.DEVELOPER_OPTIONS, true,
+                SettingId.WIRELESS_DEBUGGING, true));
+        Session started = controller.startSession(
+                profile, 15L * 60_000L, SchedulingMode.EXACT);
+        assertEquals(SessionStatus.ACTIVE_PARTIAL, started.status);
+        assertTrue(gateway.values.get(SettingId.DEVELOPER_OPTIONS).asBoolean());
+        assertFalse(gateway.values.get(SettingId.WIRELESS_DEBUGGING).asBoolean());
+        assertEquals(WritePhase.FAILED_NO_CHANGE,
+                findWrite(started.id, WriteOperation.APPLY, SettingId.WIRELESS_DEBUGGING).phase);
+        assertFalse(scheduler.cancelAllCalls.contains(started.id));
+
+        advancePastDeadline(started);
+        Session restored = controller.restoreSession(started.id);
+        assertEquals(SessionStatus.COMPLETED, restored.status);
+        assertFalse(gateway.values.get(SettingId.DEVELOPER_OPTIONS).asBoolean());
+    }
+
+    @Test
+    public void schedulingFailureAbortsAndCleansAlarms() {
+        scheduler.inexactInstalled = false;
+        Profile profile = profile("NoAlarm", config(
+                SettingId.WINDOW_ANIMATION_SCALE, 0.5f));
+        assertThrows(SessionController.SessionSchedulingException.class,
+                () -> controller.startSession(profile, 60_000L, SchedulingMode.EXACT));
+        Session aborted = store.listSessions().get(0);
+        assertEquals(SessionStatus.FAILED, aborted.status);
+        assertTrue(scheduler.cancelAllCalls.contains(aborted.id));
+        assertTrue(gateway.writes.isEmpty());
+    }
+
+    private Session crashedInterruptedSession() {
+        gateway.crashOnWriteNumber = 1;
+        Profile profile = profile("Crash", config(
+                SettingId.WINDOW_ANIMATION_SCALE, 0.5f));
+        assertThrows(SimulatedCrash.class, () -> controller.startSession(
+                profile, 15L * 60_000L, SchedulingMode.EXACT));
+        gateway.crashOnWriteNumber = -1;
+        freshController().reconcileOnLaunch();
+        Session session = store.listSessions().get(0);
+        assertEquals(SessionStatus.FAILED_INTERRUPTED, session.status);
+        return session;
+    }
+
+    @Test
+    public void failedInterruptedResolvesByAcceptCurrent() {
+        Session interrupted = crashedInterruptedSession();
+        SessionWrite orphan = findWrite(
+                interrupted.id, WriteOperation.APPLY, SettingId.WINDOW_ANIMATION_SCALE);
+        assertThrows(SessionConflictException.class, () -> controller.startSession(
+                profile("Next", EnvironmentConfig.builder().build()),
+                60_000L, SchedulingMode.EXACT));
+
+        assertTrue(controller.acceptCurrent(
+                interrupted.id, WriteOperation.APPLY, orphan.operationId,
+                SettingId.WINDOW_ANIMATION_SCALE));
+
+        assertEquals(SessionStatus.COMPLETED, store.getSession(interrupted.id).status);
+        assertNull(store.getSession(interrupted.id).recovery);
+        assertFalse(store.hasUnresolvedObligation());
+        Session next = controller.startSession(
+                profile("Next", EnvironmentConfig.builder().build()),
+                60_000L, SchedulingMode.EXACT);
+        assertEquals(SessionStatus.ACTIVE, next.status);
+    }
+
+    @Test
+    public void failedInterruptedResolvesByOverwriteOriginal() {
+        Session interrupted = crashedInterruptedSession();
+        SessionWrite orphan = findWrite(
+                interrupted.id, WriteOperation.APPLY, SettingId.WINDOW_ANIMATION_SCALE);
+
+        assertTrue(controller.overwriteWithOriginal(
+                interrupted.id, WriteOperation.APPLY, orphan.operationId,
+                SettingId.WINDOW_ANIMATION_SCALE));
+
+        assertEquals(1.0f,
+                gateway.values.get(SettingId.WINDOW_ANIMATION_SCALE).asFloat(), 0.0f);
+        assertEquals(SessionStatus.COMPLETED, store.getSession(interrupted.id).status);
+        assertFalse(store.hasUnresolvedObligation());
+    }
+
+    @Test
+    public void failedInterruptedResolvesByDiscard() {
+        Session interrupted = crashedInterruptedSession();
+
+        assertTrue(controller.discardRecovery(interrupted.id));
+
+        assertEquals(SessionStatus.DISCARDED, store.getSession(interrupted.id).status);
+        assertEquals(0.5f,
+                gateway.values.get(SettingId.WINDOW_ANIMATION_SCALE).asFloat(), 0.0f);
+        assertFalse(store.hasUnresolvedObligation());
     }
 }
