@@ -46,7 +46,7 @@ public final class ProfileStore implements AutoCloseable {
     public static final int MAX_DESCRIPTION_LENGTH = 200;
 
     static final String DATABASE_NAME = "devguard.db";
-    static final int DATABASE_VERSION = 2;
+    static final int DATABASE_VERSION = 3;
 
     private static final String TABLE_PROFILES = "profiles";
     private static final String TABLE_METADATA = "metadata";
@@ -441,11 +441,13 @@ public final class ProfileStore implements AutoCloseable {
     }
 
     /**
-     * Schema v2: the {@code profiles} table plus a small {@code metadata} key/value
-     * table. Migrations are explicit steps in {@link #onUpgrade}; there is deliberately
-     * no silent drop-and-recreate path, because silently deleting user profiles on
-     * upgrade is the failure this avoids. Future versions add their step
-     * (oldVersion &lt; N) here and bump DATABASE_VERSION.
+     * Schema v3: {@code profiles} + {@code metadata} (v2), plus the timed-session tables
+     * {@code sessions}, {@code session_writes}, {@code session_write_reconciliations},
+     * and {@code session_write_resolutions} (v3). Migrations are explicit steps in
+     * {@link #onUpgrade}; there is deliberately no silent drop-and-recreate path, because
+     * silently deleting user profiles or session recovery data on upgrade is the failure
+     * this avoids. Future versions add their step (oldVersion &lt; N) here and bump
+     * DATABASE_VERSION.
      */
     static final class ProfileDbHelper extends SQLiteOpenHelper {
 
@@ -476,14 +478,19 @@ public final class ProfileStore implements AutoCloseable {
                             + "key TEXT PRIMARY KEY, "
                             + "value TEXT NOT NULL"
                             + ")");
+            createSessionTables(db);
         }
 
         @Override
         public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-            if (oldVersion == 1 && newVersion == 2) {
-                // v2 adds the metadata table behind seed-once initialization. An
-                // install that already has profiles counts as seeded, so deleting
-                // every profile after upgrading cannot resurrect the templates.
+            if (newVersion <= oldVersion) {
+                throw new IllegalStateException(
+                        "No migration path from schema " + oldVersion + " to " + newVersion);
+            }
+            if (oldVersion < 2) {
+                // v1 -> v2: metadata table behind seed-once initialization. An install
+                // that already has profiles counts as seeded, so deleting every profile
+                // after upgrading cannot resurrect the templates.
                 db.execSQL(
                         "CREATE TABLE metadata ("
                                 + "key TEXT PRIMARY KEY, "
@@ -492,10 +499,76 @@ public final class ProfileStore implements AutoCloseable {
                 if (countRows(db) > 0) {
                     setMetadata(db, KEY_STARTER_TEMPLATES_SEEDED, SEEDED_YES);
                 }
-                return;
             }
-            throw new IllegalStateException(
-                    "No migration path from schema " + oldVersion + " to " + newVersion);
+            if (oldVersion < 3) {
+                // v2 -> v3: timed-session tables. Existing profiles are untouched.
+                createSessionTables(db);
+            }
+        }
+
+        private static void createSessionTables(SQLiteDatabase db) {
+            db.execSQL(
+                    "CREATE TABLE sessions ("
+                            + "id TEXT PRIMARY KEY, "
+                            + "profile_id TEXT, "
+                            + "profile_name TEXT NOT NULL, "
+                            + "requested_json TEXT NOT NULL, "
+                            + "recovery_json TEXT, "
+                            + "applied_json TEXT, "
+                            + "started_at_wall_ms INTEGER NOT NULL, "
+                            + "ends_at_wall_ms INTEGER NOT NULL, "
+                            + "duration_ms INTEGER NOT NULL, "
+                            + "started_elapsed_ms INTEGER NOT NULL, "
+                            + "boot_count INTEGER NOT NULL, "
+                            + "alarm_generation INTEGER NOT NULL, "
+                            + "scheduled_generation INTEGER NOT NULL, "
+                            + "scheduling_mode TEXT NOT NULL, "
+                            + "status TEXT NOT NULL, "
+                            + "result_json TEXT, "
+                            + "last_error TEXT, "
+                            + "created_at INTEGER NOT NULL, "
+                            + "updated_at INTEGER NOT NULL"
+                            + ")");
+            db.execSQL(
+                    "CREATE TABLE session_writes ("
+                            + "session_id TEXT NOT NULL, "
+                            + "operation TEXT NOT NULL, "
+                            + "operation_id TEXT NOT NULL, "
+                            + "setting_id TEXT NOT NULL, "
+                            + "retry_of_operation_id TEXT, "
+                            + "expected_json TEXT, "
+                            + "intended_json TEXT NOT NULL, "
+                            + "phase TEXT NOT NULL, "
+                            + "observed_json TEXT, "
+                            + "updated_at INTEGER NOT NULL, "
+                            + "PRIMARY KEY (session_id, operation, operation_id, setting_id)"
+                            + ")");
+            db.execSQL(
+                    "CREATE TABLE session_write_reconciliations ("
+                            + "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                            + "event_seq INTEGER NOT NULL, "
+                            + "session_id TEXT NOT NULL, "
+                            + "operation TEXT NOT NULL, "
+                            + "operation_id TEXT NOT NULL, "
+                            + "setting_id TEXT NOT NULL, "
+                            + "classification TEXT NOT NULL, "
+                            + "retry_operation_id TEXT, "
+                            + "observed_json TEXT, "
+                            + "recorded_at_ms INTEGER NOT NULL"
+                            + ")");
+            db.execSQL(
+                    "CREATE TABLE session_write_resolutions ("
+                            + "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                            + "event_seq INTEGER NOT NULL, "
+                            + "session_id TEXT NOT NULL, "
+                            + "ref_operation TEXT, "
+                            + "ref_operation_id TEXT, "
+                            + "setting_id TEXT, "
+                            + "resolution TEXT NOT NULL, "
+                            + "outcome TEXT NOT NULL, "
+                            + "observed_json TEXT, "
+                            + "resolved_at_ms INTEGER NOT NULL"
+                            + ")");
         }
     }
 }
