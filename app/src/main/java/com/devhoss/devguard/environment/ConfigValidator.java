@@ -31,8 +31,6 @@ public final class ConfigValidator {
         CONTRADICTORY_DEBUGGING,
         /** Requested setting does not exist on this Android version. */
         UNSUPPORTED_PLATFORM,
-        /** Animation scales are modelled but applied by a later milestone. */
-        ANIMATION_INTEGRATION_DEFERRED,
         /** Recovery config carries an unknown original value; it will be left unchanged. */
         RECOVERY_UNKNOWN_LEFT_UNCHANGED
     }
@@ -97,10 +95,6 @@ public final class ConfigValidator {
             if (!SettingRegistry.isSupportedAt(id, sdkInt)) {
                 problems.add(new Problem(Severity.WARNING, Code.UNSUPPORTED_PLATFORM, id,
                         id.stableId() + " is not available on this Android version"));
-            } else if (id.type() == SettingValue.Kind.FLOAT) {
-                problems.add(new Problem(
-                        Severity.WARNING, Code.ANIMATION_INTEGRATION_DEFERRED, id,
-                        id.stableId() + " is saved in profiles but applied by a later release"));
             }
         }
 

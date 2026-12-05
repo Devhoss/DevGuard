@@ -64,8 +64,6 @@ final class ProfileUi {
         switch (reason) {
             case UNSUPPORTED_PLATFORM:
                 return context.getString(R.string.reason_unsupported_platform);
-            case ANIMATION_INTEGRATION_DEFERRED:
-                return context.getString(R.string.reason_animation_deferred);
             case MISSING_PERMISSION:
                 return context.getString(R.string.reason_missing_permission);
             case REJECTED:

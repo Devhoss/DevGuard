@@ -126,23 +126,27 @@ public class ConfigDiffTest {
     }
 
     @Test
-    public void matchStateUnsupportedWhenOnlyAnimationRequested() {
+    public void matchStateAppliedWhenAnimationMatchesDevice() {
         EnvironmentConfig config = EnvironmentConfig.builder()
                 .put(SettingId.WINDOW_ANIMATION_SCALE, SettingValue.ofFloat(0.5f))
                 .build();
-        assertEquals(ConfigDiff.MatchState.UNSUPPORTED, ConfigDiff.matchState(
-                config, current(true, true, false), 35,
+        Map<SettingId, SettingValue> current = current(true, true, false);
+        current.put(SettingId.WINDOW_ANIMATION_SCALE, SettingValue.ofFloat(0.5f));
+        assertEquals(ConfigDiff.MatchState.APPLIED, ConfigDiff.matchState(
+                config, current, 35,
                 EnvironmentController.engineSupported()));
     }
 
     @Test
-    public void matchStatePartialWhenSupportedMatchButAnimationRequested() {
+    public void matchStatePartialWhenSupportedMatchButAnimationDiffers() {
         EnvironmentConfig config = EnvironmentConfig.builder()
                 .put(SettingId.USB_DEBUGGING, SettingValue.ofBoolean(true))
                 .put(SettingId.WINDOW_ANIMATION_SCALE, SettingValue.ofFloat(0.5f))
                 .build();
+        Map<SettingId, SettingValue> current = current(true, true, false);
+        current.put(SettingId.WINDOW_ANIMATION_SCALE, SettingValue.ofFloat(1.0f));
         assertEquals(ConfigDiff.MatchState.PARTIALLY_APPLIED, ConfigDiff.matchState(
-                config, current(true, true, false), 35,
+                config, current, 35,
                 EnvironmentController.engineSupported()));
     }
 
