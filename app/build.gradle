@@ -53,6 +53,12 @@ android {
         resValues false
     }
 
+    testOptions {
+        // Robolectric tests resolve the app's real string resources (legacy
+        // ModeController outcomes), so merged resources must be on the test classpath.
+        unitTests.includeAndroidResources = true
+    }
+
     // Name the release artifact after the app and version, e.g. DevGuard-1.0.0.apk.
     applicationVariants.all { variant ->
         variant.outputs.all { output ->
