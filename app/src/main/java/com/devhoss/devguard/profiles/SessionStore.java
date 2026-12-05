@@ -337,6 +337,23 @@ public final class SessionStore implements AutoCloseable {
     }
 
     /** True when any journal entry of this session still owes resolution. */
+    public synchronized boolean hasUnresolvedJournalEntriesForSession(String sessionId) {
+        return hasUnresolvedJournalEntries(helper.getReadableDatabase(), sessionId);
+    }
+
+    /**
+     * Marks a session DISCARDED by id without loading it first (used when the stored
+     * row itself is malformed and the user has explicitly acknowledged/discarded the
+     * recovery obligation). Returns false when no such session row exists.
+     */
+    public synchronized boolean markDiscardedById(String id, long nowMs) {
+        ContentValues values = new ContentValues();
+        values.put("status", SessionStatus.DISCARDED.name());
+        values.put("updated_at", nowMs);
+        SQLiteDatabase db = helper.getWritableDatabase();
+        return db.update(TABLE_SESSIONS, values, "id = ?", new String[]{id}) == 1;
+    }
+
     private boolean hasUnresolvedJournalEntries(SQLiteDatabase db, String sessionId) {
         Cursor cursor = db.query(
                 TABLE_WRITES, null, "session_id = ?", new String[]{sessionId},
@@ -533,7 +550,8 @@ public final class SessionStore implements AutoCloseable {
                 String classification = cursor.getString(1);
                 boolean resolved =
                         ReconciliationClass.SATISFIED_BY_OBSERVATION.name().equals(classification)
-                                || ReconciliationClass.RESOLVED_BY_RETRY.name().equals(classification);
+                                || ReconciliationClass.RESOLVED_BY_RETRY.name().equals(classification)
+                                || ReconciliationClass.NOT_APPLIED.name().equals(classification);
                 events.add(new ResolutionEvent(cursor.getLong(2), resolved));
             }
         } finally {

@@ -12,5 +12,7 @@ public enum ReconciliationClass {
     /** Device matches neither expected nor intended; preserve and surface as conflict. */
     CONFLICT,
     /** A named retry attempt later reached verified DONE, resolving this orphan. */
-    RESOLVED_BY_RETRY
+    RESOLVED_BY_RETRY,
+    /** Interrupted attempt proven not to have landed (device still at expected value). */
+    NOT_APPLIED
 }
