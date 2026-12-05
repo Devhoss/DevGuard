@@ -242,6 +242,14 @@ public class MainActivity extends Activity {
             }
         });
 
+        findViewById(R.id.btn_profiles).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new Intent(MainActivity.this,
+                        com.devhoss.devguard.profiles.ProfilesActivity.class));
+            }
+        });
+
         findViewById(R.id.btn_copy_command).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
