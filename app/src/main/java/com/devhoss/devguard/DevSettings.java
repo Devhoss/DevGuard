@@ -121,6 +121,37 @@ public final class DevSettings {
     }
 
     /**
+     * Nullable boolean read for the environment engine: null means the value is unknown —
+     * the setting key is absent, the read failed, or the stored value is neither 0 nor 1.
+     * The typed model records that as explicitly unknown instead of guessing "off" the way
+     * the legacy {@link #read} default does. Absence is detected with the throwing
+     * {@code getInt} overload; the defaulted overload would silently report a missing key
+     * as a real {@code false}.
+     */
+    public static Boolean readBooleanSetting(Context context, String key) {
+        final int value;
+        try {
+            value = Settings.Global.getInt(context.getContentResolver(), key);
+        } catch (Settings.SettingNotFoundException e) {
+            return null;
+        } catch (RuntimeException e) {
+            return null;
+        }
+        return booleanSettingValue(value);
+    }
+
+    /** Interprets a raw integer setting: 1 is true, 0 is false, anything else is unknown. */
+    static Boolean booleanSettingValue(int value) {
+        if (value == 1) {
+            return Boolean.TRUE;
+        }
+        if (value == 0) {
+            return Boolean.FALSE;
+        }
+        return null;
+    }
+
+    /**
      * Wireless debugging needs a Wi-Fi transport. Android may still accept the
      * setting without one, but wireless ADB will not actually come up.
      *
