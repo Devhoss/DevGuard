@@ -161,7 +161,6 @@
     <string name="profiles_empty_desc">Create one, or restore the starter profiles.</string>
     <string name="profiles_restore_starters">Restore starter profiles</string>
     <string name="profiles_restored_toast">Starter profiles restored</string>
-    <string name="profiles_animation_note">Animation settings are saved in profiles. Applying them arrives in a later release; until then they are reported as unsupported.</string>
     <string name="profiles_limit_reached">Profile limit reached (%1$d). Delete a profile first.</string>
     <string name="profiles_apply_no_changes">This profile requests no changes, so nothing was applied.</string>
 
@@ -201,7 +200,6 @@
     <string name="preview_nothing_requested">This profile leaves every setting unchanged.</string>
 
     <string name="reason_unsupported_platform">Not available on this Android version</string>
-    <string name="reason_animation_deferred">Saved in the profile; applying arrives in a later release</string>
     <string name="reason_missing_permission">Permission missing. Grant WRITE_SECURE_SETTINGS over ADB first.</string>
     <string name="reason_not_confirmed">The setting did not change after writing</string>
     <string name="reason_needs_dev_options">Turn on Developer Options first</string>

@@ -4,7 +4,6 @@ import android.content.Context;
 
 import com.devhoss.devguard.R;
 import com.devhoss.devguard.environment.ConfigDiff;
-import com.devhoss.devguard.environment.EnvironmentController;
 import com.devhoss.devguard.environment.OperationResult;
 import com.devhoss.devguard.settings.SettingId;
 import com.devhoss.devguard.settings.SettingRegistry;
@@ -97,10 +96,6 @@ final class ProfileUi {
             line.append(context.getString(R.string.preview_unsupported));
             line.append(" \u00B7 ");
             line.append(context.getString(R.string.reason_unsupported_platform));
-        } else if (!EnvironmentController.isEngineSupported(entry.id)) {
-            line.append(context.getString(R.string.preview_unsupported));
-            line.append(" \u00B7 ");
-            line.append(context.getString(R.string.reason_animation_deferred));
         } else {
             switch (entry.state) {
                 case ALREADY_MATCHES:
