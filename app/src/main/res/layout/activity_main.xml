@@ -382,6 +382,21 @@
             </LinearLayout>
         </LinearLayout>
 
+        <!-- Profiles -->
+        <TextView
+            android:id="@+id/btn_profiles"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/button_height"
+            android:layout_marginTop="@dimen/space_l"
+            android:background="@drawable/bg_button_secondary"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:text="@string/profiles_manage"
+            android:textColor="@color/text_primary"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
         <!-- Snapshot -->
         <TextView
             android:layout_width="wrap_content"
