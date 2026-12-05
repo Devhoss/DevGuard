@@ -197,9 +197,12 @@ public final class SessionController {
             return; // Malformed row: surfaces in UI, never auto-guessed.
         }
         if (hasDiscardResolution(session.id)) {
-            store.transitionStatus(
+            boolean moved = store.transitionStatus(
                     session.id, EnumSet.of(session.status), SessionStatus.DISCARDED, now());
-            scheduler.cancelAll(session.id);
+            if (moved) {
+                store.clearRecoveryPayload(session.id, now());
+                scheduler.cancelAll(session.id);
+            }
             return;
         }
         switch (session.status) {

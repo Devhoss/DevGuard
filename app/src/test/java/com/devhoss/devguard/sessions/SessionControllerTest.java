@@ -759,7 +759,13 @@ public class SessionControllerTest {
                 SessionWriteResolution.Outcome.ACCEPTED, null, 300L));
         freshController().reconcileOnLaunch();
         assertEquals(SessionStatus.DISCARDED, store.getSession(interrupted.id).status);
+        assertNull(store.getSession(interrupted.id).recovery);
+        assertNull(store.getSession(interrupted.id).applied);
         assertFalse(store.hasUnresolvedObligation());
+        Session next = controller.startSession(
+                profile("Next", EnvironmentConfig.builder().build()),
+                60_000L, SchedulingMode.EXACT);
+        assertEquals(SessionStatus.ACTIVE, next.status);
     }
 
     @Test
