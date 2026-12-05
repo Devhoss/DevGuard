@@ -270,3 +270,65 @@ Each item ends by reading the actual settings (`settings get global …`), never
   synthetic SDK levels only.
 - A genuine OEM/device-policy write refusal: only the debug `Faults` simulation exists.
 
+## Milestone 2 — Animation Controls (on `v0.2.0-foundation-profiles`)
+
+Animation scales (`window_animation_scale`, `transition_animation_scale`,
+`animator_duration_scale`) are now read (exact, including non-preset values) and written
+through the same verified gateway/engine path as booleans: every write is read back, and
+outcomes are SUCCESS / PARTIAL / FAILURE per setting. The deferred-unsupported labelling
+from the foundation stack is removed everywhere (engine, validator, preview, editor note).
+
+### Automated tests (JVM/Robolectric — not a device)
+
+```
+./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
+```
+
+BUILD SUCCESSFUL. **133 tests, 0 failures** (126 through the foundation stack, plus 7 new:
+4 provider-level float-write tests — exact round-trip incl. `0.0`, permission-denied writes
+nothing, Faults rejection writes nothing; 2 net new controller tests for verified
+animation apply, refused→PARTIAL, and no-permission→no-writes, replacing the old deferred
+test; 1 legacy pin that a Safe Mode round trip leaves all three scales byte-identical).
+Deferred-behaviour assertions in validator/diff/pipeline tests were flipped to the new
+verified-apply expectations. Debug APK 160,254 bytes; release APK 100,804 bytes; release
+`classes.dex` byte-scan: zero `androidx`, zero `robolectric` occurrences.
+
+### Real-device checks performed (2026-12-05, SM-A536E Android 16 + tap37 emulator API 37)
+
+Release build on the A53 (installed `-r` over the previous release; data preserved),
+settings read back via `settings get global` after every step:
+
+- Applied **Animation Testing** (0.5× all): preview showed real current values
+  (`1× → 0.5× (Will change)`), apply succeeded, all three scales read back `0.5`, profile
+  state became **Applied**.
+- **Custom value:** set `window_animation_scale=0.75` via ADB, captured it with
+  Save current configuration (editor showed the custom `0.75×` option selected), reset all
+  scales to `1.0` via ADB, applied the saved profile → read back `0.75 / 0.5 / 0.5`.
+- **Zero value:** edited the saved profile's window scale to `0×` in the picker (the
+  dropdown lists `0.75×` as its own option), applied → window read back `0.0`, others
+  unchanged.
+- **Permission:** revoked `WRITE_SECURE_SETTINGS` → Apply opened the setup gate with zero
+  writes (scales unchanged); re-granted (`granted=true`).
+- Cleanup: test profile deleted (back to the 3 templates), all scales restored to `1.0`,
+  debugging settings untouched (`1/1/0`) throughout.
+
+Emulator (API 37, **debug** build — the A53's release-signing install cannot take the
+debug-signed APK without uninstalling): armed the debug-only `Faults` seam with
+`reject=window_animation_scale` via `DebugProbeReceiver`, then applied Animation Testing.
+Result dialog: *"Profile only partly applied: Animation Testing — Window animation scale:
+Android rejected the change"*; read-back confirmed window stayed `1.0` while transition
+and animator applied `0.5`. Faults cleared and emulator scales restored afterwards.
+
+### Not performed for Milestone 2
+
+- Safe Mode activate/restore cycle **on hardware** (activating it drops the ADB link used
+  to drive the test; covered by the Robolectric legacy round-trip pin instead, which now
+  also asserts the scales are untouched).
+- A state-changing *boolean* profile apply on device this milestone (animation applies
+  above changed real settings; boolean apply paths are unchanged merged code covered by
+  the unit/Robolectric suites and Milestone 1's device pass).
+- Completing a duplicate creation, or saving a brand-new manually configured profile from
+  scratch, on device.
+- Any non-Samsung OEM: scale refusal/clamping behaviour elsewhere is handled honestly by
+  read-back (NOT_CONFIRMED/PARTIAL) but only Samsung evidence exists.
+
