@@ -205,9 +205,12 @@ public final class SessionController {
         switch (session.status) {
             case PREPARING:
                 if (remainingMs(session) <= 0) {
-                    store.transitionStatus(
+                    boolean moved = store.transitionStatus(
                             session.id, EnumSet.of(SessionStatus.PREPARING),
                             SessionStatus.FAILED, now());
+                    if (moved) {
+                        scheduler.cancelAll(session.id);
+                    }
                 } else if (scheduleAndConfirm(session)
                         && store.transitionStatus(
                                 session.id, EnumSet.of(SessionStatus.PREPARING),
@@ -263,11 +266,13 @@ public final class SessionController {
                         write.settingId, classification, null, current, now()));
             }
         }
-        SessionStatus target = classifyFromJournal(
-                session, applyWrites, store.listReconciliations(session.id));
+        SessionStatus target = classifyFromJournal(session, applyWrites);
         persistAppliedConfig(session, applyWrites);
         store.transitionStatus(
                 session.id, EnumSet.of(SessionStatus.APPLYING), target, now());
+        if (target == SessionStatus.FAILED || target == SessionStatus.FAILED_INTERRUPTED) {
+            scheduler.cancelAll(session.id);
+        }
         if ((target == SessionStatus.ACTIVE || target == SessionStatus.ACTIVE_PARTIAL)
                 && remainingMs(session) <= 0) {
             restoreSession(session.id);
@@ -340,7 +345,7 @@ public final class SessionController {
                 continue; // Proven: this session never changed the setting.
             }
             if (entry.phase != WritePhase.DONE) {
-                if (!isJournalEntryCleared(entry, reconciliations, store.listResolutions(session.id))) {
+                if (!isJournalEntryCleared(entry)) {
                     entries.add(RestoreEntry.conflict(id, entry.operationId, before, entry.observed,
                             current.get(id), true));
                 }
@@ -640,7 +645,7 @@ public final class SessionController {
                 .anyMatch(s -> s.status == OperationResult.SettingStatus.SKIPPED_INVALID);
         SessionStatus target = invalidConfig
                 ? SessionStatus.FAILED
-                : classifyApply(entries, session.recovery, null, result);
+                : classifyApply(entries, session.recovery, result);
         persistAppliedConfig(session, entries);
         store.updateResultJson(session.id, "{\"phase\":\"apply\"}", now());
         store.transitionStatus(
@@ -673,50 +678,53 @@ public final class SessionController {
      * changes; INTENT orphans proven NOT_APPLIED are ordinary no-changes, all other
      * INTENT/FAILED_UNVERIFIED entries are unresolved.
      */
-    static SessionStatus classifyFromJournal(
-            Session session,
-            List<SessionWrite> applyEntries,
-            List<SessionWriteReconciliation> reconciliations) {
+    SessionStatus classifyFromJournal(Session session, List<SessionWrite> applyEntries) {
         int changed = 0;
         int ordinaryFailed = 0;
         int unresolved = 0;
         for (SessionWrite entry : applyEntries) {
-            SettingValue before = session.recovery == null
-                    ? null
-                    : session.recovery.value(entry.settingId);
-            switch (entry.phase) {
-                case DONE: {
-                    SettingValue after = entry.observed != null ? entry.observed : entry.intended;
-                    if (!valuesMatch(after, before)) {
-                        changed++;
-                    }
-                    break;
+            if (store.latestEventIsNotApplied(
+                    session.id, entry.operation, entry.operationId, entry.settingId)) {
+                ordinaryFailed++;
+                continue;
+            }
+            Boolean latest = store.latestEventResolved(
+                    session.id, entry.operation, entry.operationId, entry.settingId);
+            if (entry.phase == WritePhase.DONE && !Boolean.FALSE.equals(latest)) {
+                SettingValue before = session.recovery == null
+                        ? null
+                        : session.recovery.value(entry.settingId);
+                SettingValue after = entry.observed != null ? entry.observed : entry.intended;
+                if (!valuesMatch(after, before)) {
+                    changed++;
                 }
+                continue;
+            }
+            if (latest != null) {
+                if (!latest) {
+                    unresolved++;
+                }
+                continue;
+            }
+            switch (entry.phase) {
+                case INTENT:
                 case FAILED_UNVERIFIED:
                     unresolved++;
-                    break;
-                case INTENT:
-                    if (hasNotAppliedReconciliation(entry, reconciliations)) {
-                        ordinaryFailed++;
-                    } else {
-                        unresolved++;
-                    }
                     break;
                 case FAILED_NO_CHANGE:
                 case GUARD_SKIPPED:
                     ordinaryFailed++;
                     break;
-                case SKIPPED_MATCH:
+                default:
                     break;
             }
         }
         return targetStatus(changed, ordinaryFailed, unresolved);
     }
 
-    static SessionStatus classifyApply(
+    SessionStatus classifyApply(
             List<SessionWrite> applyEntries,
             EnvironmentConfig recovery,
-            List<SessionWriteReconciliation> reconciliations,
             OperationResult result) {
         int changed = 0;
         int ordinaryFailed = 0;
@@ -737,10 +745,11 @@ public final class SessionController {
                     unresolved++;
                     break;
                 case INTENT:
-                    if (!hasNotAppliedReconciliation(entry, reconciliations)) {
-                        unresolved++;
-                    } else {
+                    if (store.latestEventIsNotApplied(
+                            entry.sessionId, entry.operation, entry.operationId, entry.settingId)) {
                         ordinaryFailed++;
+                    } else {
+                        unresolved++;
                     }
                     break;
                 case FAILED_NO_CHANGE:
@@ -781,43 +790,11 @@ public final class SessionController {
                 : SessionStatus.ACTIVE_PARTIAL;
     }
 
-    private static boolean hasNotAppliedReconciliation(
-            SessionWrite entry, List<SessionWriteReconciliation> reconciliations) {
-        if (reconciliations == null) {
-            return false;
-        }
-        for (SessionWriteReconciliation rec : reconciliations) {
-            if (rec.operation == entry.operation
-                    && rec.operationId.equals(entry.operationId)
-                    && rec.settingId == entry.settingId
-                    && rec.classification == ReconciliationClass.NOT_APPLIED) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private boolean isJournalEntryCleared(
-            SessionWrite entry,
-            List<SessionWriteReconciliation> reconciliations,
-            List<SessionWriteResolution> resolutions) {
-        // NOT_APPLIED reconciliations prove the interrupted write never landed.
-        if (hasNotAppliedReconciliation(entry, reconciliations)) {
-            return true;
-        }
-        for (SessionWriteResolution resolution : resolutions) {
-            if (resolution.resolution == SessionWriteResolution.Resolution.DISCARD_SESSION
-                    && resolution.outcome == SessionWriteResolution.Outcome.ACCEPTED) {
-                return true;
-            }
-            if (resolution.refOperation == entry.operation
-                    && entry.operationId.equals(resolution.refOperationId)
-                    && resolution.settingId == entry.settingId
-                    && resolution.isTerminalSuccess()) {
-                return true;
-            }
-        }
-        return false;
+    private boolean isJournalEntryCleared(SessionWrite entry) {
+        // The store's latest-event verdict is authoritative (NOT_APPLIED counts as
+        // resolved there: it proves the interrupted write never landed).
+        return Boolean.TRUE.equals(store.latestEventResolved(
+                entry.sessionId, entry.operation, entry.operationId, entry.settingId));
     }
 
     private boolean scheduleAndConfirm(Session session) {
@@ -875,6 +852,9 @@ public final class SessionController {
         if (!allResultConflictsResolved(session)) {
             return false;
         }
+        if (store.hasUnresolvedJournalEntriesForSession(sessionId)) {
+            return false;
+        }
         boolean moved = store.transitionStatus(
                 sessionId,
                 EnumSet.of(SessionStatus.COMPLETED_WITH_CONFLICTS),
@@ -921,17 +901,12 @@ public final class SessionController {
                 if (operationId == null || operationId.isEmpty()) {
                     return false;
                 }
-                boolean covered = false;
-                for (SessionWriteResolution resolution : resolutions) {
-                    if (resolution.refOperation == WriteOperation.APPLY
-                            && operationId.equals(resolution.refOperationId)
-                            && resolution.settingId != null
-                            && resolution.settingId.stableId().equals(setting)
-                            && resolution.isTerminalSuccess()) {
-                        covered = true;
-                        break;
-                    }
+                SettingId settingId = SettingId.fromStableId(setting);
+                if (settingId == null) {
+                    return false;
                 }
+                boolean covered = Boolean.TRUE.equals(store.latestEventResolved(
+                        session.id, WriteOperation.APPLY, operationId, settingId));
                 if (!covered) {
                     return false;
                 }

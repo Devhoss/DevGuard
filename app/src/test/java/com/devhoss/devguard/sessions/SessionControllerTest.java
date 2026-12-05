@@ -739,4 +739,118 @@ public class SessionControllerTest {
                 gateway.values.get(SettingId.WINDOW_ANIMATION_SCALE).asFloat(), 0.0f);
         assertFalse(store.hasUnresolvedObligation());
     }
+
+    @Test
+    public void notAppliedSupersededByLaterConflictStaysUnresolved() {
+        EnvironmentConfig recovery = EnvironmentController.readCurrent(gateway);
+        Session prepared = Session.prepareNew(
+                "profile-1", "Temp",
+                config(SettingId.WINDOW_ANIMATION_SCALE, 0.5f), recovery,
+                clock.millis, clock.millis + 900_000L, 900_000L,
+                elapsed.get(), bootCount.get(), SchedulingMode.EXACT);
+        store.createSession(prepared);
+        store.appendWrite(SessionWrite.intent(
+                prepared.id, WriteOperation.APPLY, "op-orphan",
+                SettingId.WINDOW_ANIMATION_SCALE, null,
+                SettingValue.ofFloat(1.0f), SettingValue.ofFloat(0.5f), clock.millis));
+        assertTrue(store.transitionStatus(
+                prepared.id, EnumSet.of(SessionStatus.PREPARING),
+                SessionStatus.APPLYING, clock.millis));
+
+        freshController().reconcileOnLaunch();
+        assertEquals(SessionStatus.FAILED, store.getSession(prepared.id).status);
+        assertFalse(store.hasUnresolvedObligation());
+
+        // Recovery runs again after the live value changed: the later CONFLICT
+        // observation supersedes the earlier NOT_APPLIED proof.
+        gateway.values.put(SettingId.WINDOW_ANIMATION_SCALE, SettingValue.ofFloat(0.9f));
+        store.appendReconciliation(new SessionWriteReconciliation(
+                prepared.id, WriteOperation.APPLY, "op-orphan",
+                SettingId.WINDOW_ANIMATION_SCALE,
+                ReconciliationClass.CONFLICT, null,
+                SettingValue.ofFloat(0.9f), clock.millis));
+        assertTrue(store.hasUnresolvedObligation());
+        assertEquals(prepared.id, store.findBlockingSessionId());
+        assertEquals(SessionStatus.FAILED, store.getSession(prepared.id).status);
+        assertFalse(store.clearRecoveryPayload(prepared.id, clock.millis));
+        assertNotNull(store.getSession(prepared.id).recovery);
+
+        // Acceptance appends the resolving event; the session was already in the
+        // terminal FAILED state, so no settle transition is needed or reported.
+        controller.acceptCurrent(
+                prepared.id, WriteOperation.APPLY, "op-orphan",
+                SettingId.WINDOW_ANIMATION_SCALE);
+        assertFalse(store.hasUnresolvedObligation());
+    }
+
+    @Test
+    public void acceptedThenFailedOverwriteKeepsSessionUnresolved() {
+        Profile profile = profile("Temp", config(
+                SettingId.DEVELOPER_OPTIONS, true,
+                SettingId.WINDOW_ANIMATION_SCALE, 0.5f,
+                SettingId.ANIMATOR_DURATION_SCALE, 0.75f));
+        Session started = controller.startSession(
+                profile, 15L * 60_000L, SchedulingMode.EXACT);
+        String windowOp = findWrite(
+                started.id, WriteOperation.APPLY, SettingId.WINDOW_ANIMATION_SCALE).operationId;
+        String animatorOp = findWrite(
+                started.id, WriteOperation.APPLY, SettingId.ANIMATOR_DURATION_SCALE).operationId;
+        gateway.values.put(SettingId.WINDOW_ANIMATION_SCALE, SettingValue.ofFloat(0.9f));
+        gateway.values.put(SettingId.ANIMATOR_DURATION_SCALE, SettingValue.ofFloat(0.8f));
+
+        advancePastDeadline(started);
+        Session restored = controller.restoreSession(started.id);
+        assertEquals(SessionStatus.COMPLETED_WITH_CONFLICTS, restored.status);
+
+        assertFalse(controller.acceptCurrent(
+                started.id, WriteOperation.APPLY, windowOp,
+                SettingId.WINDOW_ANIMATION_SCALE));
+        assertEquals(SessionStatus.COMPLETED_WITH_CONFLICTS,
+                store.getSession(started.id).status);
+
+        gateway.rejected.add(SettingId.WINDOW_ANIMATION_SCALE);
+        assertFalse(controller.overwriteWithOriginal(
+                started.id, WriteOperation.APPLY, windowOp,
+                SettingId.WINDOW_ANIMATION_SCALE));
+        assertEquals(SessionStatus.COMPLETED_WITH_CONFLICTS,
+                store.getSession(started.id).status);
+
+        assertFalse(controller.acceptCurrent(
+                started.id, WriteOperation.APPLY, animatorOp,
+                SettingId.ANIMATOR_DURATION_SCALE));
+        assertEquals(SessionStatus.COMPLETED_WITH_CONFLICTS,
+                store.getSession(started.id).status);
+        assertTrue(store.hasUnresolvedObligation());
+        assertFalse(store.clearRecoveryPayload(started.id, clock.millis));
+
+        gateway.rejected.clear();
+        assertTrue(controller.overwriteWithOriginal(
+                started.id, WriteOperation.APPLY, windowOp,
+                SettingId.WINDOW_ANIMATION_SCALE));
+        assertEquals(1.0f,
+                gateway.values.get(SettingId.WINDOW_ANIMATION_SCALE).asFloat(), 0.0f);
+        assertEquals(SessionStatus.COMPLETED, store.getSession(started.id).status);
+        assertFalse(store.hasUnresolvedObligation());
+    }
+
+    @Test
+    public void expiredPreparingCancelsAlarmsOnReconcile() {
+        EnvironmentConfig recovery = EnvironmentController.readCurrent(gateway);
+        Session prepared = Session.prepareNew(
+                "profile-1", "Temp",
+                config(SettingId.WINDOW_ANIMATION_SCALE, 0.5f), recovery,
+                clock.millis, clock.millis + 1_000L, 1_000L,
+                elapsed.get(), bootCount.get(), SchedulingMode.EXACT);
+        store.createSession(prepared);
+        scheduler.scheduleGeneration(prepared);
+        assertTrue(store.confirmScheduling(
+                prepared.id, 0, SchedulingMode.EXACT, clock.millis));
+        clock.millis += 10_000L;
+        elapsed.addAndGet(10_000L);
+
+        freshController().reconcileOnLaunch();
+
+        assertEquals(SessionStatus.FAILED, store.getSession(prepared.id).status);
+        assertTrue(scheduler.cancelAllCalls.contains(prepared.id));
+    }
 }
