@@ -11,9 +11,9 @@ import java.util.List;
  * The starter profiles seeded on a fresh install (when the user has no profiles).
  *
  * <p>These are editable starting points, not enforced states. Animation Testing saves the
- * 0.5x scales the animation milestone will apply; until then the engine honestly reports
- * them as deferred. Wireless Development matters only from Android 11 (API 30); on older
- * releases the engine reports that one setting as unsupported.</p>
+ * 0.5x scales for all three animation settings. Wireless Development matters only from
+ * Android 11 (API 30); on older releases the engine reports that one setting as
+ * unsupported.</p>
  */
 public final class ProfileTemplates {
 

@@ -10,6 +10,8 @@ import android.net.NetworkCapabilities;
 import android.os.Build;
 import android.provider.Settings;
 
+import com.devhoss.devguard.settings.SettingValue;
+
 /**
  * The only place in the app that reads or writes Android developer settings.
  * Every write is read back and verified before it is reported as successful.
@@ -164,6 +166,32 @@ public final class DevSettings {
         } catch (RuntimeException e) {
             return null;
         }
+    }
+
+    /**
+     * Verified float write for animation scales, mirroring the boolean write path:
+     * permission and debug-only Faults checks first, then {@code putFloat}, then read
+     * back and compare within {@link SettingValue#MATCH_TOLERANCE}. The {@code putFloat}
+     * return value is ignored; the read-back is the truth, exactly as for booleans.
+     */
+    public static Result writeFloatSetting(Context context, String key, float value) {
+        if (!hasPermission(context)) {
+            return Result.MISSING_PERMISSION;
+        }
+        if (Faults.rejectWrite(key)) {
+            return Result.REJECTED;
+        }
+        try {
+            Settings.Global.putFloat(context.getContentResolver(), key, value);
+        } catch (SecurityException e) {
+            return Result.MISSING_PERMISSION;
+        } catch (RuntimeException e) {
+            return Result.REJECTED;
+        }
+        Float stored = readFloatSetting(context, key);
+        return stored != null && Math.abs(stored - value) <= SettingValue.MATCH_TOLERANCE
+                ? Result.OK
+                : Result.NOT_CONFIRMED;
     }
 
     /**

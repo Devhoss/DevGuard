@@ -32,18 +32,21 @@ import java.util.Set;
  *       cannot overwrite it.</li>
  * </ul>
  *
- * <p>Animation scales are modelled and diffed, but this milestone's engine does not write
- * them; they report as unsupported-deferred until the animation milestone integrates
- * them through the same gateway.</p>
+ * <p>Animation scales apply independently of the Developer Options master switch:
+ * they are written and verified like every other setting, in registry order after
+ * debugging settings (and before a disabling Developer Options).</p>
  */
 public final class EnvironmentController {
 
-    /** Settings the engine writes in this milestone. Animation integration is deferred. */
+    /** Every setting in the registry is writable through the gateway in this milestone. */
     private static final Set<SettingId> ENGINE_SUPPORTED = Collections.unmodifiableSet(
             EnumSet.of(
                     SettingId.DEVELOPER_OPTIONS,
                     SettingId.USB_DEBUGGING,
-                    SettingId.WIRELESS_DEBUGGING));
+                    SettingId.WIRELESS_DEBUGGING,
+                    SettingId.WINDOW_ANIMATION_SCALE,
+                    SettingId.TRANSITION_ANIMATION_SCALE,
+                    SettingId.ANIMATOR_DURATION_SCALE));
 
     private EnvironmentController() {
     }
@@ -263,13 +266,10 @@ public final class EnvironmentController {
                     entry.current);
         }
         if (!isEngineSupported(id) || !gateway.isWritable(id)) {
-            OperationResult.Reason reason = id.type() == SettingValue.Kind.FLOAT
-                    ? OperationResult.Reason.ANIMATION_INTEGRATION_DEFERRED
-                    : OperationResult.Reason.UNSUPPORTED_PLATFORM;
             return new OperationResult.SettingResult(
                     id,
                     OperationResult.SettingStatus.UNSUPPORTED,
-                    reason,
+                    OperationResult.Reason.UNSUPPORTED_PLATFORM,
                     requested,
                     entry.current,
                     entry.current);

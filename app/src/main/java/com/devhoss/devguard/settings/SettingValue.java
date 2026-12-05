@@ -25,6 +25,13 @@ public final class SettingValue {
      */
     public static final float MAX_SCALE = 10.0f;
 
+    /**
+     * Equality tolerance for float read-backs. Settings providers store float32 and do
+     * not round-trip every value bit-exactly, so verified writes and diffs compare
+     * within this tolerance instead of demanding identical bits.
+     */
+    public static final float MATCH_TOLERANCE = 0.001f;
+
     private final Kind kind;
     private final boolean booleanValue;
     private final float floatValue;

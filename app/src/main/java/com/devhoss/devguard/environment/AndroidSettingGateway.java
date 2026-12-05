@@ -12,11 +12,10 @@ import com.devhoss.devguard.settings.SettingValue;
  * Production {@link SettingGateway}. Every system access goes through {@link DevSettings};
  * this class only translates between {@link SettingId} and the legacy boolean gateway.
  *
- * <p>Animation scales are <b>read</b> exactly (so previews and Save-current show the
- * device's real values, including non-preset ones like 0.75) but never <b>written</b> in
- * this milestone — that integration belongs to the later animation milestone. The
- * controller therefore reports requested animation values as explicit
- * unsupported-deferred outcomes instead of pretending success.</p>
+ * <p>Animation scales are read exactly and written through the same verified gateway
+ * path as booleans: reads surface the device's real values (including non-preset ones
+ * like 0.75), writes are read back before {@code OK} is reported, and the controller
+ * turns any mismatch into an honest per-setting outcome.</p>
  */
 public final class AndroidSettingGateway implements SettingGateway {
 
@@ -68,8 +67,12 @@ public final class AndroidSettingGateway implements SettingGateway {
                 return DevSettings.setUsbEnabled(context, value.asBoolean());
             case WIRELESS_DEBUGGING:
                 return DevSettings.setWirelessEnabled(context, value.asBoolean());
+            case WINDOW_ANIMATION_SCALE:
+            case TRANSITION_ANIMATION_SCALE:
+            case ANIMATOR_DURATION_SCALE:
+                return DevSettings.writeFloatSetting(
+                        context, id.androidKey(), value.asFloat());
             default:
-                // Animation integration is deferred; the controller never calls this.
                 return DevSettings.Result.UNSUPPORTED;
         }
     }

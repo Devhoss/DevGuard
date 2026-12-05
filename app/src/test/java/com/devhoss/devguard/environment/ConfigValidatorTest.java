@@ -76,13 +76,12 @@ public class ConfigValidatorTest {
     }
 
     @Test
-    public void animationValuesWarnIntegrationDeferred() {
+    public void animationValuesProduceNoWarnings() {
         EnvironmentConfig config = EnvironmentConfig.builder()
                 .put(SettingId.WINDOW_ANIMATION_SCALE, SettingValue.ofFloat(0.5f))
                 .build();
         ConfigValidator.Result result = ConfigValidator.validate(config, 35);
-        assertFalse(result.hasErrors());
-        assertTrue(hasCode(result, ConfigValidator.Code.ANIMATION_INTEGRATION_DEFERRED));
+        assertTrue(result.isClean());
     }
 
     @Test

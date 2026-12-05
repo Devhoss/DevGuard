@@ -94,15 +94,6 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_m"
-                android:lineSpacingExtra="2dp"
-                android:text="@string/profiles_animation_note"
-                android:textColor="@color/text_tertiary"
-                android:textSize="12sp" />
         </LinearLayout>
 
         <TextView

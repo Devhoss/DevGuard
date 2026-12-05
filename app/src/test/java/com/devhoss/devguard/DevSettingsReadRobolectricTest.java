@@ -84,4 +84,51 @@ public class DevSettingsReadRobolectricTest {
     public void missingFloatSettingReadsUnknown() {
         assertNull(DevSettings.readFloatSetting(context, MISSING_KEY));
     }
+
+    @Test
+    public void floatWriteRoundTripsExactValue() {
+        DevSettings.Result result = DevSettings.writeFloatSetting(
+                context, "window_animation_scale", 0.75f);
+        assertEquals(DevSettings.Result.OK, result);
+        assertEquals(Float.valueOf(0.75f),
+                DevSettings.readFloatSetting(context, "window_animation_scale"));
+    }
+
+    @Test
+    public void floatWriteOfZeroRoundTrips() {
+        DevSettings.Result result = DevSettings.writeFloatSetting(
+                context, "transition_animation_scale", 0.0f);
+        assertEquals(DevSettings.Result.OK, result);
+        assertEquals(Float.valueOf(0.0f),
+                DevSettings.readFloatSetting(context, "transition_animation_scale"));
+    }
+
+    @Test
+    public void floatWriteWithoutPermissionReportsMissingAndWritesNothing() {
+        Settings.Global.putFloat(context.getContentResolver(),
+                "animator_duration_scale", 1.0f);
+        shadowOf((Application) context)
+                .denyPermissions(Manifest.permission.WRITE_SECURE_SETTINGS);
+        DevSettings.Result result = DevSettings.writeFloatSetting(
+                context, "animator_duration_scale", 0.5f);
+        assertEquals(DevSettings.Result.MISSING_PERMISSION, result);
+        assertEquals(Float.valueOf(1.0f),
+                DevSettings.readFloatSetting(context, "animator_duration_scale"));
+    }
+
+    @Test
+    public void floatWriteRejectedByFaultsReportsRejectedAndWritesNothing() {
+        Settings.Global.putFloat(context.getContentResolver(),
+                "window_animation_scale", 1.0f);
+        Faults.setRejectedKeys(new String[]{"window_animation_scale"});
+        try {
+            DevSettings.Result result = DevSettings.writeFloatSetting(
+                    context, "window_animation_scale", 0.5f);
+            assertEquals(DevSettings.Result.REJECTED, result);
+        } finally {
+            Faults.setRejectedKeys(null);
+        }
+        assertEquals(Float.valueOf(1.0f),
+                DevSettings.readFloatSetting(context, "window_animation_scale"));
+    }
 }

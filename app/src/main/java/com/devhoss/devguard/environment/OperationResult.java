@@ -43,7 +43,6 @@ public final class OperationResult {
     public enum Reason {
         NONE,
         UNSUPPORTED_PLATFORM,
-        ANIMATION_INTEGRATION_DEFERRED,
         MISSING_PERMISSION,
         REJECTED,
         NOT_CONFIRMED,

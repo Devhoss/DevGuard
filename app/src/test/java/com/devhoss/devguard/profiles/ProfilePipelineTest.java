@@ -51,7 +51,7 @@ public class ProfilePipelineTest {
 
         @Override
         public boolean isSupported(SettingId id) {
-            return id.type() == SettingValue.Kind.BOOLEAN;
+            return true;
         }
 
         @Override
@@ -130,19 +130,31 @@ public class ProfilePipelineTest {
     }
 
     @Test
-    public void storedAnimationTemplateIsDeferredWithZeroWrites() {
+    public void storedAnimationTemplateAppliesWithVerifiedReadBack() {
         Profile profile = templateByName(ProfileTemplates.ANIMATION_TESTING_NAME);
         FakeGateway gateway = new FakeGateway()
                 .with(SettingId.DEVELOPER_OPTIONS, true)
                 .with(SettingId.USB_DEBUGGING, true)
                 .with(SettingId.WIRELESS_DEBUGGING, false);
+        gateway.values.put(SettingId.WINDOW_ANIMATION_SCALE, SettingValue.ofFloat(1.0f));
+        gateway.values.put(SettingId.TRANSITION_ANIMATION_SCALE, SettingValue.ofFloat(1.0f));
+        gateway.values.put(SettingId.ANIMATOR_DURATION_SCALE, SettingValue.ofFloat(1.0f));
 
         OperationResult result = EnvironmentController.apply(gateway, profile.config, 35);
 
-        assertEquals(OperationResult.Status.FAILURE, result.status);
-        assertEquals(OperationResult.Reason.ANIMATION_INTEGRATION_DEFERRED,
-                result.forId(SettingId.WINDOW_ANIMATION_SCALE).reason);
-        assertTrue(gateway.writes.isEmpty());
+        assertEquals(OperationResult.Status.SUCCESS, result.status);
+        assertEquals(
+                List.of(
+                        SettingId.WINDOW_ANIMATION_SCALE,
+                        SettingId.TRANSITION_ANIMATION_SCALE,
+                        SettingId.ANIMATOR_DURATION_SCALE),
+                gateway.writes);
+        assertEquals(0.5f,
+                gateway.values.get(SettingId.WINDOW_ANIMATION_SCALE).asFloat(), 0.0f);
+        assertEquals(0.5f,
+                gateway.values.get(SettingId.TRANSITION_ANIMATION_SCALE).asFloat(), 0.0f);
+        assertEquals(0.5f,
+                gateway.values.get(SettingId.ANIMATOR_DURATION_SCALE).asFloat(), 0.0f);
     }
 
     @Test

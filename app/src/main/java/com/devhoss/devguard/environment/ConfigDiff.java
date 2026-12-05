@@ -20,7 +20,8 @@ import java.util.Set;
  */
 public final class ConfigDiff {
 
-    public static final float FLOAT_TOLERANCE = 0.001f;
+    /** Float equality tolerance for diffs and read-back verification. */
+    public static final float FLOAT_TOLERANCE = SettingValue.MATCH_TOLERANCE;
 
     public enum EntryState {
         /** The config does not request this setting; applying leaves it unchanged. */

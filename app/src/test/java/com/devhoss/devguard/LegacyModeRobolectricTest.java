@@ -183,6 +183,31 @@ public class LegacyModeRobolectricTest {
     }
 
     @Test
+    public void safeModeRoundTripLeavesAnimationScalesUnchanged() {
+        putGlobal(DevSettings.KEY_DEV_OPTIONS, 1);
+        putGlobal(DevSettings.KEY_USB, 1);
+        putGlobal(DevSettings.KEY_WIRELESS, 0);
+        Settings.Global.putFloat(context.getContentResolver(),
+                "window_animation_scale", 0.75f);
+        Settings.Global.putFloat(context.getContentResolver(),
+                "transition_animation_scale", 0.5f);
+        Settings.Global.putFloat(context.getContentResolver(),
+                "animator_duration_scale", 2.0f);
+
+        assertEquals(ModeController.Status.SUCCESS,
+                ModeController.activateSafeMode(context).status);
+        assertEquals(ModeController.Status.SUCCESS,
+                ModeController.restoreDevelopmentMode(context).status);
+
+        assertEquals(0.75f, Settings.Global.getFloat(
+                context.getContentResolver(), "window_animation_scale", -1f), 0.0f);
+        assertEquals(0.5f, Settings.Global.getFloat(
+                context.getContentResolver(), "transition_animation_scale", -1f), 0.0f);
+        assertEquals(2.0f, Settings.Global.getFloat(
+                context.getContentResolver(), "animator_duration_scale", -1f), 0.0f);
+    }
+
+    @Test
     public void themeModePersistsInSharedState() {
         ThemeHelper.setMode(context, ThemeHelper.MODE_DARK);
         assertEquals(ThemeHelper.MODE_DARK, ThemeHelper.getMode(context));
