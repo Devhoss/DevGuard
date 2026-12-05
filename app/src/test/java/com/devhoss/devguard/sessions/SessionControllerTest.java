@@ -729,6 +729,40 @@ public class SessionControllerTest {
     }
 
     @Test
+    public void latestDiscardEventDeterminesAutomaticDiscard() {
+        Session interrupted = crashedInterruptedSession();
+        assertEquals(SessionStatus.FAILED_INTERRUPTED, store.getSession(interrupted.id).status);
+
+        // A successful session-level discard is persisted (e.g. crash right after).
+        store.appendResolution(new SessionWriteResolution(
+                interrupted.id, null, null, null,
+                SessionWriteResolution.Resolution.DISCARD_SESSION,
+                SessionWriteResolution.Outcome.ACCEPTED, null, 100L));
+        // Status still blocks until reconciliation performs the discard transition.
+        assertTrue(store.hasUnresolvedObligation());
+
+        // A later FAILED discard supersedes it: no automatic discard may occur.
+        store.appendResolution(new SessionWriteResolution(
+                interrupted.id, null, null, null,
+                SessionWriteResolution.Resolution.DISCARD_SESSION,
+                SessionWriteResolution.Outcome.FAILED_NO_CHANGE, null, 200L));
+        freshController().reconcileOnLaunch();
+        assertEquals(SessionStatus.FAILED_INTERRUPTED,
+                store.getSession(interrupted.id).status);
+        assertTrue(store.hasUnresolvedObligation());
+        assertNotNull(store.getSession(interrupted.id).recovery);
+
+        // A later successful discard wins and the obligation clears.
+        store.appendResolution(new SessionWriteResolution(
+                interrupted.id, null, null, null,
+                SessionWriteResolution.Resolution.DISCARD_SESSION,
+                SessionWriteResolution.Outcome.ACCEPTED, null, 300L));
+        freshController().reconcileOnLaunch();
+        assertEquals(SessionStatus.DISCARDED, store.getSession(interrupted.id).status);
+        assertFalse(store.hasUnresolvedObligation());
+    }
+
+    @Test
     public void failedInterruptedResolvesByDiscard() {
         Session interrupted = crashedInterruptedSession();
 
@@ -737,6 +771,8 @@ public class SessionControllerTest {
         assertEquals(SessionStatus.DISCARDED, store.getSession(interrupted.id).status);
         assertEquals(0.5f,
                 gateway.values.get(SettingId.WINDOW_ANIMATION_SCALE).asFloat(), 0.0f);
+        assertNull(store.getSession(interrupted.id).recovery);
+        assertNull(store.getSession(interrupted.id).applied);
         assertFalse(store.hasUnresolvedObligation());
     }
 
@@ -756,30 +792,33 @@ public class SessionControllerTest {
         assertTrue(store.transitionStatus(
                 prepared.id, EnumSet.of(SessionStatus.PREPARING),
                 SessionStatus.APPLYING, clock.millis));
-
-        freshController().reconcileOnLaunch();
-        assertEquals(SessionStatus.FAILED, store.getSession(prepared.id).status);
-        assertFalse(store.hasUnresolvedObligation());
-
-        // Recovery runs again after the live value changed: the later CONFLICT
-        // observation supersedes the earlier NOT_APPLIED proof.
-        gateway.values.put(SettingId.WINDOW_ANIMATION_SCALE, SettingValue.ofFloat(0.9f));
+        // Recovery event persisted immediately before process death: the orphaned
+        // write provably never landed (device still at the before value).
         store.appendReconciliation(new SessionWriteReconciliation(
                 prepared.id, WriteOperation.APPLY, "op-orphan",
                 SettingId.WINDOW_ANIMATION_SCALE,
-                ReconciliationClass.CONFLICT, null,
-                SettingValue.ofFloat(0.9f), clock.millis));
+                ReconciliationClass.NOT_APPLIED, null,
+                SettingValue.ofFloat(1.0f), clock.millis));
+        // The live value then moves to a third value before recovery runs again:
+        // reconcileApplying must append the later CONFLICT and let it win.
+        gateway.values.put(SettingId.WINDOW_ANIMATION_SCALE, SettingValue.ofFloat(0.9f));
+
+        freshController().reconcileOnLaunch();
+
+        Session settled = store.getSession(prepared.id);
+        assertEquals(SessionStatus.FAILED_INTERRUPTED, settled.status);
+        assertTrue(store.listReconciliations(prepared.id).stream().anyMatch(r ->
+                r.classification == ReconciliationClass.CONFLICT));
         assertTrue(store.hasUnresolvedObligation());
         assertEquals(prepared.id, store.findBlockingSessionId());
-        assertEquals(SessionStatus.FAILED, store.getSession(prepared.id).status);
         assertFalse(store.clearRecoveryPayload(prepared.id, clock.millis));
         assertNotNull(store.getSession(prepared.id).recovery);
 
-        // Acceptance appends the resolving event; the session was already in the
-        // terminal FAILED state, so no settle transition is needed or reported.
-        controller.acceptCurrent(
+        assertTrue(controller.acceptCurrent(
                 prepared.id, WriteOperation.APPLY, "op-orphan",
-                SettingId.WINDOW_ANIMATION_SCALE);
+                SettingId.WINDOW_ANIMATION_SCALE));
+        assertEquals(SessionStatus.COMPLETED, store.getSession(prepared.id).status);
+        assertNull(store.getSession(prepared.id).recovery);
         assertFalse(store.hasUnresolvedObligation());
     }
 

@@ -506,14 +506,14 @@ public final class SessionStore implements AutoCloseable {
     }
 
     /** Latest-event verdict for one journal entry, or null when no event applies. */
-    public Boolean latestEventResolved(
+    public synchronized Boolean latestEventResolved(
             String sessionId, WriteOperation operation, String operationId, SettingId settingId) {
         return latestEventResolved(
                 helper.getReadableDatabase(), sessionId, operation, operationId, settingId);
     }
 
     /** True iff the latest applicable event is a NOT_APPLIED reconciliation. */
-    public boolean latestEventIsNotApplied(
+    public synchronized boolean latestEventIsNotApplied(
             String sessionId, WriteOperation operation, String operationId, SettingId settingId) {
         List<ResolutionEvent> events = collectEvents(
                 helper.getReadableDatabase(), sessionId, operation, operationId, settingId);
@@ -522,6 +522,29 @@ public final class SessionStore implements AutoCloseable {
         }
         events.sort((left, right) -> Long.compare(left.seq, right.seq));
         return events.get(events.size() - 1).notApplied;
+    }
+
+    /**
+     * True iff the latest session-level discard event (by event_seq) is ACCEPTED.
+     * Authoritative for automatic discard: an earlier accepted discard superseded by
+     * a later failed discard event does not count.
+     */
+    public synchronized boolean latestSessionDiscardResolved(String sessionId) {
+        Cursor cursor = helper.getReadableDatabase().query(
+                TABLE_RESOLUTIONS,
+                new String[]{"outcome"},
+                "session_id = ? AND resolution = ?",
+                new String[]{
+                    sessionId, SessionWriteResolution.Resolution.DISCARD_SESSION.name()},
+                null,
+                null,
+                "event_seq DESC");
+        try {
+            return cursor.moveToFirst()
+                    && SessionWriteResolution.Outcome.ACCEPTED.name().equals(cursor.getString(0));
+        } finally {
+            cursor.close();
+        }
     }
 
     private boolean isEntryResolved(

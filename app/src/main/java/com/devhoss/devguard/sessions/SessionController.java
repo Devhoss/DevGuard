@@ -580,6 +580,8 @@ public final class SessionController {
                         sessionId, EnumSet.of(session.status), SessionStatus.DISCARDED, now())
                 : store.markDiscardedById(sessionId, now());
         if (marked) {
+            // Guarded by the store: DISCARDED + zero unresolved entries required.
+            store.clearRecoveryPayload(sessionId, now());
             scheduler.cancelAll(sessionId);
         }
         return marked;
@@ -819,13 +821,7 @@ public final class SessionController {
     }
 
     private boolean hasDiscardResolution(String sessionId) {
-        for (SessionWriteResolution resolution : store.listResolutions(sessionId)) {
-            if (resolution.resolution == SessionWriteResolution.Resolution.DISCARD_SESSION
-                    && resolution.outcome == SessionWriteResolution.Outcome.ACCEPTED) {
-                return true;
-            }
-        }
-        return false;
+        return store.latestSessionDiscardResolved(sessionId);
     }
 
     private boolean settleIfConflictsResolved(String sessionId) {
@@ -875,13 +871,6 @@ public final class SessionController {
     private boolean allResultConflictsResolved(Session session) {
         if (session.resultJson == null) {
             return false;
-        }
-        List<SessionWriteResolution> resolutions = store.listResolutions(session.id);
-        for (SessionWriteResolution resolution : resolutions) {
-            if (resolution.resolution == SessionWriteResolution.Resolution.DISCARD_SESSION
-                    && resolution.outcome == SessionWriteResolution.Outcome.ACCEPTED) {
-                return true;
-            }
         }
         try {
             JSONArray entries = new JSONObject(session.resultJson).optJSONArray("entries");
