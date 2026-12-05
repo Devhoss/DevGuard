@@ -43,6 +43,7 @@ public final class OperationResult {
     public enum Reason {
         NONE,
         UNSUPPORTED_PLATFORM,
+        PRECONDITION_MISMATCH,
         MISSING_PERMISSION,
         REJECTED,
         NOT_CONFIRMED,

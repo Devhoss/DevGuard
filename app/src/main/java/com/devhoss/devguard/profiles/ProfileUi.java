@@ -63,6 +63,8 @@ final class ProfileUi {
         switch (reason) {
             case UNSUPPORTED_PLATFORM:
                 return context.getString(R.string.reason_unsupported_platform);
+            case PRECONDITION_MISMATCH:
+                return context.getString(R.string.reason_precondition_mismatch);
             case MISSING_PERMISSION:
                 return context.getString(R.string.reason_missing_permission);
             case REJECTED:
