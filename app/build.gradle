@@ -67,4 +67,8 @@ android {
 dependencies {
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20240303'
+    // JVM SQLite/device-shadow support for ProfileStore tests. Test-only: never shipped.
+    // Its androidx.test transitives are why gradle.properties sets android.useAndroidX=true;
+    // the runtime APK still contains no AndroidX (asserted against the release build).
+    testImplementation 'org.robolectric:robolectric:4.14.1'
 }
