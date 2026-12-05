@@ -140,13 +140,20 @@ app/src/main/java/com/devhoss/devguard/
   PillWidgetProvider.java     Pill widget (2×1 switch only)
   CompactWidgetProvider.java  Compact widget
   ExpandedWidgetProvider.java Expanded widget
+  settings/                   SettingId allowlist, typed SettingValue, SettingRegistry
+  environment/                EnvironmentConfig, ConfigValidator, ConfigDiff,
+                              EnvironmentController (validate/diff/apply/verify),
+                              OperationResult, SettingGateway
+  profiles/                   Profile + SQLite ProfileStore, starter templates,
+                              ProfilesActivity, ProfileEditorActivity
 app/src/debug/java/.../DebugProbeReceiver.java
                               Debug-only test hook (never in release): schedules a restore so
                               ADB comes back after on-device Safe Mode tests
 ```
 
 Layouts: `activity_main`, `activity_setup`, `dialog_settings`, `dialog_snapshot`,
-`widget_pill`, `widget_compact`, `widget_expanded`.
+`widget_pill`, `widget_compact`, `widget_expanded`, `activity_profiles`, `row_profile`,
+`activity_profile_editor`.
 
 Colours and typography live in `values/` + `values-night/` (Midnight Navy `#101D2D`,
 Mint `#75DDB5`, Dark Surface `#202A36`, Light Surface `#F1F4F6`). The launcher icon is an
@@ -169,6 +176,19 @@ layer for themed icons.
 ---
 
 ## Testing
+
+Automated suite (JVM unit tests plus Robolectric-backed SQLite and legacy-contract tests;
+test-only dependencies, nothing extra ships in the APK):
+
+```bash
+./gradlew :app:testDebugUnitTest
+```
+
+126 tests cover the typed config model, the application engine, profile storage and
+pipeline, and the legacy Safe Mode/snapshot contracts. See
+[`docs/TESTING.md`](docs/TESTING.md) for the Foundation & Profiles stack results, the
+real-device checks performed, and the full legacy regression checklist still to run on
+hardware (tile, widgets, state-changing profile applies).
 
 Device: **Samsung Galaxy A53 5G (SM-A536E), Android 16 / One UI, build SDK 36**, arm64.
 

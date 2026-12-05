@@ -142,3 +142,131 @@ offset into a horizontal one. A 3 dp bottom padding on the label lifts the ink, 
 440.8 px vs switch 440.7 px, i.e. one shared centre line. The top inset went from 6 dp to 14 dp so
 the label clears the card's rounded corner (Tailscale-style gap); the layout needs 130 dp, still
 inside the 139 dp cell the home screen can shrink to.
+
+## Foundation & Profiles stack (PRs 1–5, on the v1.0.4 baseline)
+
+The typed environment model, verified application engine, SQLite profile store, and profile
+management UI land as five stacked PRs. This section records what was actually tested for that
+stack. JVM/Robolectric results and real-device results are kept separate throughout.
+
+### Automated tests (JVM, including Robolectric shadows — not a device)
+
+Repository gained a JVM test source set (`app/src/test`) with test-only JUnit, `org.json`, and
+Robolectric dependencies. The shipped APK still contains no AndroidX: the release `classes.dex`
+was byte-scanned after the final build and contains zero `androidx` and zero `robolectric`
+strings. (`android.useAndroidX=true` exists only so AGP permits Robolectric's test-classpath
+transitives; see PR 3.)
+
+Final run for the stack:
+
+```
+./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
+```
+
+BUILD SUCCESSFUL. 126 tests, 0 failures:
+
+| Test class | Tests | Covers |
+|---|---:|---|
+| `EnvironmentConfigTest` | 21 | Strict serialization: absent-means-unchanged, explicit recovery unknowns, unknown ids/keys/types, missing kind, schema versions, overlap and completeness rejection |
+| `SettingValueTest` / `SettingRegistryTest` | 11 | Typed values, scale bounds, the six-setting allowlist, API 30 wireless floor |
+| `SnapshotCompatibilityTest` | 5 | Legacy Snapshot v1 payloads decode unchanged; newer versions rejected |
+| `ConfigValidatorTest` / `ConfigDiffTest` | 17 | Contradiction errors, unsupported/deferred warnings, diff states, Applied/Partial/Custom/Unsupported matching |
+| `EnvironmentControllerTest` | 15 | Write ordering both directions, skipped no-ops, absent settings untouched, refused/non-sticking/no-permission outcomes |
+| `DevSettingsBooleanTest` / `DevSettingsReadRobolectricTest` | 10 | Nullable boolean read: stored 1 true, stored 0 false, invalid values unknown, missing key unknown (never guessed false); exact float reads |
+| `ProfileTemplatesTest` | 7 | Starter template values, name/description rules |
+| `ScaleOptionsTest` | 6 | Non-preset animation scales (e.g. 0.75) survive editor option round-trips bit-exactly; exact scale labels |
+| `ProfileStoreTest` (Robolectric) | 21 | Real SQLite: creation, reopen persistence, CRUD, case-insensitive uniqueness, 20-profile limit, malformed-row skipping, seed-once initialization, explicit restore with atomic limit failure, schema 1→2 migration |
+| `ProfilesActivityRestoreTest` (Robolectric) | 1 | Seed-once at UI level: first open seeds, delete-all stays deleted across resume, Restore starter profiles brings the templates back |
+| `ProfilePipelineTest` (Robolectric) | 4 | Stored templates applied end-to-end (no-op success, dependency order, deferred animation with zero writes, contradictory profile writes nothing) |
+| `LegacyModeRobolectricTest` | 8 | Legacy contracts under shadows: snapshot capture-if-absent, Safe→Development round trip, no-snapshot restore enables Developer Options only, Wi-Fi-off PARTIAL, refused-USB PARTIAL via the `Faults` seam, theme persistence |
+
+Build artifacts from the same run: debug APK 167,062 bytes; release APK 101,140 bytes (signed
+with the project keystore). Unmodified-baseline builds before PR 1 also passed
+(`assembleDebug` + `assembleRelease` on clean v1.0.4).
+
+### Real-device checks performed (2026-12-05, SM-A536E, Android 16 / SDK 36)
+
+Method: release build installed with `adb install -r` over the existing release install
+(debug-signed builds cannot update a release-signed package without uninstalling, which would
+destroy the saved snapshot — that trade was not made). Device settings read before and after
+every step: `development_settings_enabled=1`, `adb_enabled=1`, `adb_wifi_enabled=0`. The
+pre-existing Safe Mode snapshot survived the install and remained visible afterwards.
+
+Verified on device:
+
+- Dashboard unchanged apart from the new **Manage profiles** button; snapshot card intact.
+- Profiles screen seeds the three templates into `devguard.db` on first initialization and lists them with correct
+  match states against the live device (USB Development = Applied, Wireless Development =
+  Partially applied, Animation Testing = Unsupported here). Screenshots:
+  `docs/screenshots/profiles-list.png` (dark), `docs/screenshots/profiles-list-light.png` (light).
+- Editor opens with correct preselections and a correct live preview (Already matches ×3).
+  Screenshot: `docs/screenshots/profile-editor.png`.
+- Animation Testing apply preview shows the deferred line
+  (`Current unknown → 0.5× (Unsupported · Saved in the profile; applying arrives in a later release)`);
+  cancelled with no writes. Screenshot: `docs/screenshots/profile-preview-animation.png`.
+- USB Development applied through the preview (already-matching profile): settings verified
+  unchanged afterwards. The transient success toast was not captured.
+- Light theme: switched via Settings, profiles list re-rendered without clipping, then restored
+  to *Follow system*.
+- Permission onboarding: `pm revoke WRITE_SECURE_SETTINGS` reproduced the setup state
+  (*Finish setup* in the hero card); `pm grant` restored full function
+  (`granted=true`, mode action back to *Activate Safe Mode*).
+- Seed-once deletion/restore: deleted all three templates through the confirm dialogs, left
+  and re-entered Profiles (list stayed empty, `0 saved` — no resurrection), then
+  **Restore starter profiles** returned all three templates. Device settings unchanged.
+  The same session exercised Save current configuration (editor opened prefilled, backed
+  out without saving) and the duplicate-name dialog (opened, cancelled).
+- Arbitrary animation scale: with `window_animation_scale=0.75` set on the device,
+  Save current configuration captured the exact value as a custom `0.75×` editor option;
+  the saved profile kept `0.75×` across two editor save/reopen round-trips. The test profile
+  was deleted and the device scale restored to `1.0` afterwards; all settings verified by
+  read-back.
+
+### Legacy regression checklist (full device pass still to run)
+
+Run with the debug harness described at the top of this report where ADB survival matters.
+Each item ends by reading the actual settings (`settings get global …`), never by trusting UI.
+
+1. **Safe Mode:** activate from the dashboard; Developer Options, USB, and Wireless all read 0;
+   ADB link drops; an existing snapshot's timestamp is unchanged.
+2. **Development restore:** restores exactly the snapshot values; read back all three.
+3. **No-snapshot restore:** forget the snapshot, restore — only Developer Options turns on,
+   debugging stays untouched.
+4. **Permission:** revoke the grant (setup card + disabled-but-truthful switches, tile inert),
+   re-grant, controls re-enable. (Revoke/re-grant mechanics performed 2026-12-05, above.)
+5. **Tile:** add the Quick Settings tile; click toggles modes; tile state follows the device;
+   repeat after reboot. Locked-tile authentication only on a device with a credential.
+6. **Widgets:** pill (including the rotated upright cell), compact, and expanded all pin, tap,
+   and individual-toggle correctly; Clear surface with specular rim on/off.
+7. **Themes:** dashboard and profiles in light, dark, and follow-system.
+8. **Refused writes:** debug probe `reject=adb_enabled` (and separately `adb_wifi_enabled`)
+   produces PARTIAL restore wording with the other settings still restored. This simulates the
+   framework refusal path; it is not a real device-policy block.
+9. **Wi-Fi-off partial:** restore a snapshot with Wireless on while Wi-Fi is off → PARTIAL.
+10. **Profile apply (state-changing):** with Wi-Fi connected, apply Wireless Development;
+    preview first, then verify `adb_wifi_enabled=1` and `adb_enabled=0` by read-back; apply
+    USB Development to return. With Wi-Fi off, the wireless apply must report PARTIAL.
+11. **Animation template:** apply Animation Testing; all three scale settings still read their
+    previous values (`settings get global *_animation_scale`) and the result dialog names the
+    deferred-unsupported reason.
+12. **Editor flows on device:** create (including a case-variant duplicate name rejection),
+    edit with preview updates, duplicate via the name prompt, delete with confirmation,
+    Save current configuration capturing the live booleans, and the 20-profile limit message.
+    Delete every profile, reopen the app, and confirm the list stays empty; then use
+    **Restore starter profiles** from the empty state and confirm the templates return.
+13. **Reboot persistence:** permission, snapshot, profiles, tile, and widgets all survive;
+    a profile still shows the correct match state after boot.
+
+### Not verified for this stack
+
+- Tile and widget behavior on device (legacy code paths are untouched by the stack except one
+  additive `DevSettings` read and one dashboard button, but untouched is not the same as tested).
+- A state-changing profile apply on device (only the already-matching no-op apply was run).
+- Completing a duplicate creation, and saving a brand-new manually configured profile from
+  the New profile flow, on device (the duplicate dialog was opened and cancelled;
+  save-current creation, editor re-save, delete, and restore were exercised — see above).
+- Emulator runs: none. All automated results above are JVM/Robolectric or the physical A53.
+- Android 8–10 (API 26–29) on hardware: Wireless paths are code-guarded and unit-tested with
+  synthetic SDK levels only.
+- A genuine OEM/device-policy write refusal: only the debug `Faults` simulation exists.
+
