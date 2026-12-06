@@ -58,13 +58,27 @@ public class SessionActivity extends Activity {
     private boolean operationRunning;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private int tickCount;
     private final Runnable ticker = new Runnable() {
         @Override
         public void run() {
             if (!resumed) {
                 return;
             }
-            refresh(false);
+            // Per-second tick updates only the countdown text from cached state;
+            // full reloads (which rebuild conflict rows) run every 15 ticks so the
+            // screen stays interactive and accessibility idle can settle.
+            tickCount++;
+            if (cachedSession != null
+                    && (cachedSession.status == SessionStatus.ACTIVE
+                            || cachedSession.status == SessionStatus.ACTIVE_PARTIAL)
+                    && remainingView.getVisibility() == View.VISIBLE) {
+                remainingView.setText(getString(R.string.session_remaining,
+                        SessionUi.formatRemaining(remainingNow(cachedSession))));
+            }
+            if (tickCount % 15 == 0) {
+                refresh(false);
+            }
             handler.postDelayed(this, 1000L);
         }
     };
