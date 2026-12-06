@@ -116,6 +116,80 @@ public class AndroidAlarmSchedulerTest {
         return result;
     }
 
+    private static final class FakeAlarmOps implements AndroidAlarmScheduler.AlarmOps {
+        final java.util.Set<String> installedData = new java.util.LinkedHashSet<>();
+        boolean failInexact;
+        boolean failExactSecurity;
+        boolean canScheduleExact = true;
+
+        private String dataOf(android.app.PendingIntent operation) {
+            return shadowOf(operation).getSavedIntent().getDataString();
+        }
+
+        @Override
+        public void setAndAllowWhileIdle(int type, long triggerAtMs, android.app.PendingIntent op) {
+            if (failInexact) {
+                throw new RuntimeException("inexact install failed (test)");
+            }
+            installedData.add(dataOf(op));
+        }
+
+        @Override
+        public void setExactAndAllowWhileIdle(int type, long triggerAtMs, android.app.PendingIntent op) {
+            if (failExactSecurity) {
+                throw new SecurityException("exact alarm denied (test race)");
+            }
+            installedData.add(dataOf(op));
+        }
+
+        @Override
+        public void cancel(android.app.PendingIntent operation) {
+            installedData.remove(dataOf(operation));
+        }
+
+        @Override
+        public boolean canScheduleExactAlarms() {
+            return canScheduleExact;
+        }
+    }
+
+    @Test
+    public void inexactFailureReportsFalseAndCleansPartialExactInstall() {
+        FakeAlarmOps ops = new FakeAlarmOps();
+        ops.failInexact = true;
+        AndroidAlarmScheduler fakeScheduler = new AndroidAlarmScheduler(
+                context, store,
+                java.time.Clock.fixed(
+                        java.time.Instant.ofEpochMilli(WALL_START), java.time.ZoneOffset.UTC),
+                elapsed::get, bootCount::get, ops);
+
+        SessionScheduler.SchedulingResult result =
+                fakeScheduler.scheduleGeneration(session(0, SchedulingMode.EXACT, 100_000L));
+
+        assertFalse(result.inexactInstalled);
+        assertFalse(result.exactInstalled);
+        assertTrue("no alarm from the failed generation may remain",
+                ops.installedData.isEmpty());
+    }
+
+    @Test
+    public void exactSecurityExceptionDegradesToInexactOnly() {
+        FakeAlarmOps ops = new FakeAlarmOps();
+        ops.failExactSecurity = true;
+        AndroidAlarmScheduler fakeScheduler = new AndroidAlarmScheduler(
+                context, store,
+                java.time.Clock.fixed(
+                        java.time.Instant.ofEpochMilli(WALL_START), java.time.ZoneOffset.UTC),
+                elapsed::get, bootCount::get, ops);
+
+        SessionScheduler.SchedulingResult result =
+                fakeScheduler.scheduleGeneration(session(0, SchedulingMode.EXACT, 100_000L));
+
+        assertTrue(result.inexactInstalled);
+        assertFalse(result.exactInstalled);
+        assertEquals(1, ops.installedData.size());
+    }
+
     @Test
     public void exactModeInstallsPairAtElapsedTrigger() {
         Session session = session(0, SchedulingMode.EXACT, 100_000L);

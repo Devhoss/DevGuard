@@ -2,6 +2,7 @@ package com.devhoss.devguard.sessions;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.robolectric.Shadows.shadowOf;
@@ -36,6 +37,10 @@ import org.robolectric.shadows.ShadowSystemClock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.AbstractExecutorService;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -101,6 +106,7 @@ public class SessionReceiverTest {
 
     @After
     public void tearDown() {
+        BaseSessionReceiver.resetExecutorForTesting();
         try {
             context.unregisterReceiver(alarmReceiver);
         } catch (IllegalArgumentException ignored) {
@@ -290,6 +296,10 @@ public class SessionReceiverTest {
                 .denyPermissions(Manifest.permission.WRITE_SECURE_SETTINGS);
         Session failed = controller.restoreSession(started.id);
         assertEquals(SessionStatus.RESTORE_FAILED, failed.status);
+        // A concluded failed attempt cancels every alarm (expiry pair + recovery),
+        // while the payload and unresolved obligation stay for manual resolution.
+        assertTrue(alarmsFor(started.id).isEmpty());
+        assertNotNull(store.getSession(started.id).recovery);
         shadowOf((Application) context)
                 .grantPermissions(Manifest.permission.WRITE_SECURE_SETTINGS);
 
@@ -299,6 +309,12 @@ public class SessionReceiverTest {
         assertEquals(SessionStatus.RESTORE_FAILED, store.getSession(started.id).status);
         assertEquals(1, getGlobal(DevSettings.KEY_DEV_OPTIONS));
         assertEquals(0.5f, getFloatGlobal("window_animation_scale"), 0.0f);
+
+        // Manual retry through the controller still works after alarms were cancelled.
+        Session retried = controller.restoreSession(started.id);
+        assertEquals(SessionStatus.COMPLETED, retried.status);
+        assertEquals(0, getGlobal(DevSettings.KEY_DEV_OPTIONS));
+        assertEquals(1.0f, getFloatGlobal("window_animation_scale"), 0.0f);
     }
 
     @Test
@@ -342,6 +358,90 @@ public class SessionReceiverTest {
         awaitTrue("mode upgraded to EXACT", () ->
                 store.getSession(started.id).schedulingMode == SchedulingMode.EXACT);
         assertEquals(2, alarmsFor(started.id).size());
+    }
+
+    private static final class RejectingExecutor extends AbstractExecutorService {
+        @Override
+        public void execute(Runnable command) {
+            throw new RejectedExecutionException("queue full (test)");
+        }
+
+        @Override
+        public void shutdown() {
+        }
+
+        @Override
+        public List<Runnable> shutdownNow() {
+            return List.of();
+        }
+
+        @Override
+        public boolean isShutdown() {
+            return false;
+        }
+
+        @Override
+        public boolean isTerminated() {
+            return false;
+        }
+
+        @Override
+        public boolean awaitTermination(long timeout, TimeUnit unit) {
+            return true;
+        }
+    }
+
+    @Test
+    public void receiverHandlerFailureFinishesAndLaterDeliveryStillWorks() throws Exception {
+        Session started = startSession(60_000L, SchedulingMode.EXACT);
+        AtomicBoolean handlerRan = new AtomicBoolean(false);
+        BaseSessionReceiver throwingReceiver = new BaseSessionReceiver() {
+            @Override
+            protected void handle(Context receiverContext, Intent intent) {
+                handlerRan.set(true);
+                throw new RuntimeException("simulated handler failure");
+            }
+        };
+        context.registerReceiver(throwingReceiver,
+                new IntentFilter(SessionAlarmReceiver.ACTION_RECOVERY),
+                Context.RECEIVER_NOT_EXPORTED);
+        try {
+            send(new Intent(SessionAlarmReceiver.ACTION_RECOVERY)
+                    .putExtra(SessionAlarmReceiver.EXTRA_SESSION_ID, started.id));
+            awaitTrue("throwing handler ran", handlerRan::get);
+        } finally {
+            context.unregisterReceiver(throwingReceiver);
+        }
+
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(61));
+        deliverExpiry(started.id, 0, started.endsAtWallMs, true);
+        awaitTrue("session completed after handler failure", () ->
+                store.getSession(started.id).status == SessionStatus.COMPLETED);
+    }
+
+    @Test
+    public void receiverRejectionSkipsHandlerAndFinishesPendingResult() throws Exception {
+        AtomicBoolean handled = new AtomicBoolean(false);
+        BaseSessionReceiver recordingReceiver = new BaseSessionReceiver() {
+            @Override
+            protected void handle(Context receiverContext, Intent intent) {
+                handled.set(true);
+            }
+        };
+        context.registerReceiver(recordingReceiver,
+                new IntentFilter(SessionAlarmReceiver.ACTION_RECOVERY),
+                Context.RECEIVER_NOT_EXPORTED);
+        BaseSessionReceiver.setExecutorForTesting(new RejectingExecutor());
+        try {
+            send(new Intent(SessionAlarmReceiver.ACTION_RECOVERY)
+                    .putExtra(SessionAlarmReceiver.EXTRA_SESSION_ID, "session-1"));
+            Thread.sleep(500L);
+            assertFalse("rejected work must not run handler (never on main thread)",
+                    handled.get());
+        } finally {
+            BaseSessionReceiver.resetExecutorForTesting();
+            context.unregisterReceiver(recordingReceiver);
+        }
     }
 
     @Test

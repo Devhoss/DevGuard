@@ -37,12 +37,55 @@ import java.util.function.LongSupplier;
  */
 public final class AndroidAlarmScheduler implements SessionScheduler {
 
+    /**
+     * Minimal AlarmManager surface used by this scheduler. Production delegates to the
+     * system AlarmManager; tests substitute a recording/fault-injecting fake without
+     * needing Robolectric shadow quirks.
+     */
+    interface AlarmOps {
+        void setAndAllowWhileIdle(int type, long triggerAtMs, PendingIntent operation);
+
+        void setExactAndAllowWhileIdle(int type, long triggerAtMs, PendingIntent operation);
+
+        void cancel(PendingIntent operation);
+
+        boolean canScheduleExactAlarms();
+    }
+
+    private static final class SystemAlarmOps implements AlarmOps {
+        private final AlarmManager alarmManager;
+
+        SystemAlarmOps(AlarmManager alarmManager) {
+            this.alarmManager = alarmManager;
+        }
+
+        @Override
+        public void setAndAllowWhileIdle(int type, long triggerAtMs, PendingIntent operation) {
+            alarmManager.setAndAllowWhileIdle(type, triggerAtMs, operation);
+        }
+
+        @Override
+        public void setExactAndAllowWhileIdle(int type, long triggerAtMs, PendingIntent operation) {
+            alarmManager.setExactAndAllowWhileIdle(type, triggerAtMs, operation);
+        }
+
+        @Override
+        public void cancel(PendingIntent operation) {
+            alarmManager.cancel(operation);
+        }
+
+        @Override
+        public boolean canScheduleExactAlarms() {
+            return alarmManager.canScheduleExactAlarms();
+        }
+    }
+
     private final Context context;
     private final SessionStore store;
     private final Clock clock;
     private final LongSupplier elapsedRealtimeMs;
     private final LongSupplier bootCount;
-    private final AlarmManager alarmManager;
+    private final AlarmOps alarmOps;
 
     public AndroidAlarmScheduler(
             Context context,
@@ -50,13 +93,25 @@ public final class AndroidAlarmScheduler implements SessionScheduler {
             Clock clock,
             LongSupplier elapsedRealtimeMs,
             LongSupplier bootCount) {
+        this(context, store, clock, elapsedRealtimeMs, bootCount,
+                new SystemAlarmOps(
+                        (AlarmManager) context.getApplicationContext()
+                                .getSystemService(Context.ALARM_SERVICE)));
+    }
+
+    AndroidAlarmScheduler(
+            Context context,
+            SessionStore store,
+            Clock clock,
+            LongSupplier elapsedRealtimeMs,
+            LongSupplier bootCount,
+            AlarmOps alarmOps) {
         this.context = context.getApplicationContext();
         this.store = store;
         this.clock = clock;
         this.elapsedRealtimeMs = elapsedRealtimeMs;
         this.bootCount = bootCount;
-        this.alarmManager =
-                (AlarmManager) this.context.getSystemService(Context.ALARM_SERVICE);
+        this.alarmOps = alarmOps;
     }
 
     /** Production wiring: system clock, elapsed realtime, and the BOOT_COUNT setting. */
@@ -85,7 +140,7 @@ public final class AndroidAlarmScheduler implements SessionScheduler {
         boolean inexactInstalled = false;
         boolean exactInstalled = false;
         try {
-            alarmManager.setAndAllowWhileIdle(
+            alarmOps.setAndAllowWhileIdle(
                     AlarmManager.ELAPSED_REALTIME_WAKEUP,
                     trigger,
                     expiryPendingIntent(session.id, session.alarmGeneration, false, session.endsAtWallMs));
@@ -95,7 +150,7 @@ public final class AndroidAlarmScheduler implements SessionScheduler {
         }
         if (session.schedulingMode != SchedulingMode.INEXACT && canScheduleExact()) {
             try {
-                alarmManager.setExactAndAllowWhileIdle(
+                alarmOps.setExactAndAllowWhileIdle(
                         AlarmManager.ELAPSED_REALTIME_WAKEUP,
                         trigger,
                         expiryPendingIntent(session.id, session.alarmGeneration, true, session.endsAtWallMs));
@@ -107,7 +162,7 @@ public final class AndroidAlarmScheduler implements SessionScheduler {
         if (!inexactInstalled && exactInstalled) {
             // Partial installation without the guaranteed floor: remove the exact leg
             // again so this failed generation leaves nothing untracked behind.
-            alarmManager.cancel(
+            alarmOps.cancel(
                     expiryPendingIntent(session.id, session.alarmGeneration, true, session.endsAtWallMs));
             exactInstalled = false;
         }
@@ -117,7 +172,7 @@ public final class AndroidAlarmScheduler implements SessionScheduler {
     @Override
     public void scheduleRecovery(Session session) {
         try {
-            alarmManager.setAndAllowWhileIdle(
+            alarmOps.setAndAllowWhileIdle(
                     AlarmManager.ELAPSED_REALTIME_WAKEUP,
                     elapsedRealtimeMs.getAsLong() + 1_000L,
                     recoveryPendingIntent(session.id, session.endsAtWallMs));
@@ -131,8 +186,8 @@ public final class AndroidAlarmScheduler implements SessionScheduler {
         if (generation < 0) {
             return;
         }
-        alarmManager.cancel(expiryPendingIntent(sessionId, generation, true, 0L));
-        alarmManager.cancel(expiryPendingIntent(sessionId, generation, false, 0L));
+        alarmOps.cancel(expiryPendingIntent(sessionId, generation, true, 0L));
+        alarmOps.cancel(expiryPendingIntent(sessionId, generation, false, 0L));
     }
 
     @Override
@@ -149,12 +204,12 @@ public final class AndroidAlarmScheduler implements SessionScheduler {
         for (int generation : generations) {
             cancelGeneration(sessionId, generation);
         }
-        alarmManager.cancel(recoveryPendingIntent(sessionId, 0L));
+        alarmOps.cancel(recoveryPendingIntent(sessionId, 0L));
     }
 
     private boolean canScheduleExact() {
         return Build.VERSION.SDK_INT < Build.VERSION_CODES.S
-                || alarmManager.canScheduleExactAlarms();
+                || alarmOps.canScheduleExactAlarms();
     }
 
     /** Remaining-duration trigger, mirroring SessionController.remainingMs semantics. */
