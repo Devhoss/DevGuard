@@ -333,3 +333,81 @@ and animator applied `0.5`. Faults cleared and emulator scales restored afterwar
 - Any non-Samsung OEM: scale refusal/clamping behaviour elsewhere is handled honestly by
   read-back (NOT_CONFIRMED/PARTIAL) but only Samsung evidence exists.
 
+## Milestone 3 — Timed Sessions UI (PR #10, on the PR #9 merge)
+
+### Automated tests (JVM/Robolectric — not a device)
+
+`./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease` — BUILD
+SUCCESSFUL. **239 tests passed, 0 failed** (224 through PR #9, plus 15 new: `SessionUi`
+duration/remaining-time logic 6, `SessionNotifications` status mapping 3,
+`SessionActivity` state rendering 4, Profiles start-dialog validation and
+exact-blocked states 2; the PR #9 receiver expiry test also now asserts the completion
+notification posts). Debug APK 296,794 bytes; release APK 138,688 bytes. Release
+`classes.dex` byte-scan: zero `androidx`, zero `robolectric` occurrences. Manifest adds
+only `POST_NOTIFICATIONS` (API 33+ runtime request, contextual and once-only) and the
+non-exported `SessionActivity`.
+
+### Real-device checks performed (2026-12-06, SM-A536E Android 16 / SDK 36 release build; tap37 emulator API 37 debug build)
+
+Driven over ADB + `uiautomator` dumps (release build on the A53 because its
+release-signed install cannot take the debug-signed APK without uninstalling; debug on
+the emulator, same split as Milestone 2).
+
+- **Dashboard:** session card renders "No timed session running." on both devices, shows
+  "Animation Testing · ends …" while active and "· needs review" for a conflicted
+  session; Manage session opens the session screen.
+- **Start flow (A53):** Timer button on the Animation Testing row opened the start
+  dialog. Exact alarms were off for the sideloaded release build: warning + "Open
+  exact-alarm settings" visible, Start disabled, inexact disclosure visible. Chose
+  **Inexact timing**, custom **1 minute**, Start → scales applied `1.0 → 0.5` (read back
+  via `settings get`), session screen auto-opened showing Active, countdown, ends time
+  and the inexact-mode disclosure. The one-time notification-permission request appeared
+  in this flow and was granted (`POST_NOTIFICATIONS granted=true`); channel
+  `timed_sessions` created and the completion notification enqueued once
+  (`dumpsys notification`: `numEnqueuedByApp=1`).
+- **Inexact expiry (A53):** **delayed, as disclosed.** At +80s the session still read
+  Active with scales `0.5`; `dumpsys alarm` shows the `SESSION_EXPIRY_INEXACT` alarm
+  delivered afterwards (07:40:49 RTC, ~1–2 min past the 1-minute deadline —
+  `setAndAllowWhileIdle` batching on Samsung), after which scales read back `1.0`, the
+  recovery alarm was cancelled, the tile refreshed, and the session screen showed the
+  empty state. No early or incorrect restore.
+- **End now (A53):** second 1-minute inexact session; End now → confirmation → scales
+  restored to `1.0` immediately, empty state shown. Semantics are restore-previous (the
+  exact pre-session values), not "enter Safe Mode".
+- **Conflict (A53):** third inexact session; while active, `window_animation_scale` was
+  changed externally to `0.75` over ADB; End now preserved the external value
+  (scales read `0.75`, not overwritten) and the session settled **Needs review** with a
+  conflict card: "Window animation scale — Session wanted 0.5×, now 1×" (live value at
+  review time), Accept current / Restore original buttons, Discard recovery below.
+  Tapped **Accept current** → session cleared ("No timed session" on screen and
+  dashboard), external value kept. Scale reset to `1.0` afterwards; device left as found
+  (`1/1/0`, scales `1.0`).
+- **Exact-alarm grant flow (emulator, API 37):** dialog showed the exact-blocked state;
+  tapped **Open exact-alarm settings**, toggled "Allow setting alarms and reminders" on
+  the system screen, returned: warning gone, Start enabled, **no auto-start** (scales
+  still `1.0`, dialog still open). Started a custom 2-minute **EXACT** session: mode line
+  read "Exact timing" (no fallback), scales applied `0.5`, countdown running.
+- **Extend +15 (emulator):** ends time moved 8:25 PM → 8:40 PM, remaining read `16:30`
+  after extension.
+- **Reboot survival (emulator):** `adb reboot` mid-session (~90s boot). Before launching
+  the app, scales still read `0.5` (boot receiver rescheduled in the background); after
+  launch the dashboard showed the session with its original 8:40 PM end, and the session
+  screen showed Active with cross-boot-reconstructed remaining time (`10:57`) and the
+  retained Exact mode. End now then restored `1.0` cleanly.
+
+### Not performed for PR #10
+
+- **Restore original / Discard recovery taps on hardware:** both buttons render and are
+  wired to the same controller paths Robolectric covers (`overwriteWithOriginal`,
+  `discardRecovery`); only Accept current was tapped on the A53. No on-device evidence
+  for the other two buttons beyond rendering.
+- **Notification-permission denial on hardware:** the A53 request was granted. Denial
+  safety (session unaffected) is by construction plus Robolectric coverage, not a device
+  tap-through.
+- **Exact-alarm on-time precision:** the emulator EXACT session was ended manually (and
+  survived reboot) rather than observed firing at its deadline; the A53 exercised only
+  the inexact path because exact access starts off for sideloaded builds. The inexact
+  delay above is the measured bound for the fallback path.
+- Safe-now / snapshot paths were not re-driven this PR (unchanged merged code; covered
+  by the suites above and Milestone 1–2 device passes).
+
