@@ -411,3 +411,74 @@ the emulator, same split as Milestone 2).
 - Safe-now / snapshot paths were not re-driven this PR (unchanged merged code; covered
   by the suites above and Milestone 1–2 device passes).
 
+## PR #10 — Review Round 1 corrections
+
+### Automated tests (JVM/Robolectric — not a device)
+
+`./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease` — BUILD
+SUCCESSFUL. **253 tests passed, 0 failed** (239 through the initial PR #10, plus 14 new:
+controller remaining-time + recovery-entries 3, `SessionUi` mode-display 2 (duration
+bounds updated to 720), `SessionActivity` RESTORING-no-actions / Restore-original
+confirm-cancel-confirm-fail / rejected-submission / completion-intent 5,
+Profiles session-card + rationale-dialog 4, boot-completion notification assertion in
+the receiver suite). Debug APK 260,374 bytes; release APK 142,072 bytes. Release
+`classes.dex` byte-scan: zero `androidx`, zero `robolectric` occurrences. Manifest
+unchanged this round (still only `POST_NOTIFICATIONS` added over PR #9); no new
+dependencies, no Internet permission.
+
+### Real-device / emulator checks (2026-12-06, tap37 emulator API 37 debug build; A53 not re-driven this round)
+
+- **Exact revocation mid-session (emulator):** started a custom 1-minute EXACT session
+  ("Exact timing", scales `0.5`, exact+inexact pending). Revoked via the system
+  **Settings toggle** ("Allow setting alarms and reminders" off): session screen mode
+  line switched to "Exact timing unavailable — restoration uses the inexact backup and
+  may be delayed", session stayed Active at `0.5` (no early restore, obligation intact).
+  Re-granted via the same toggle (switch state read back on; the session had already
+  completed via the inexact backup during the settings visit, so the label-recovery
+  moment itself was not captured — the grant-broadcast controller path remains covered
+  by Robolectric). **Inexact-backup expiry after revocation:** restored to `1.0` via the
+  backup, completing within ~45s of the 60s deadline on the emulator; empty state shown,
+  no lost obligation. Note: revoking via `cmd appops set ... SCHEDULE_EXACT_ALARM deny`
+  did **not** take effect in an earlier attempt (exact alarm still fired ~on time and
+  the mode label stayed Exact) — the Settings toggle is the authoritative path and is
+  what the UI links to.
+- **Process death (emulator):** `am kill` during an active (extended) session; relaunch
+  restored the session screen intact (Active, remaining/ends preserved, scales still
+  applied). End now afterwards restored cleanly.
+- **Restore original tap (emulator):** conflict cycle (external `0.75` during session,
+  End now) → Needs review card → **Restore original** showed the confirmation naming the
+  setting with current `0.75×` vs original `1×`; confirming wrote the original back
+  (`1.0`) and cleared the session.
+- **Discard recovery tap (emulator):** second conflict cycle → **Discard recovery** →
+  confirmation ("Current device settings stay as they are") → session cleared, external
+  `0.75` kept; scale reset to `1.0` via ADB afterwards.
+- **Notification denial (emulator):** with `POST_NOTIFICATIONS` revoked, starting a
+  session showed the rationale dialog ("Session alerts" … Enable session alerts /
+  Not now); Enable opened the system prompt; **Don't allow** tapped → session remained
+  Active with settings applied (denial harmless, verified APPLIED state after denial).
+  Ended cleanly afterwards.
+- **Reboot recheck after modifications (emulator):** 15-minute session, `adb reboot`
+  (~90–180s boot across attempts): scales still applied before app launch (boot receiver
+  rescheduled), dashboard showed "Animation Testing · 10:13 left", session screen Active
+  with cross-boot remaining; End now restored `1.0`.
+- **Extend recheck (emulator):** +15 moved ends by 15 minutes post-changes (10:12 → 10:27 PM).
+- **Dashboard compact (emulator):** with no blocking session the dashboard session
+  section node is absent from the hierarchy (section GONE); while active it shows
+  remaining time ("Animation Testing · 10:13 left" — note the dashboard text is a
+  snapshot refreshed on resume/broadcast, so it can lag the session screen's live
+  countdown while the dashboard stays in the foreground). Profiles card absent-state is
+  Robolectric-covered; its visible-state was device-verified in the denial run above
+  (card + hidden Timer buttons while active).
+
+### Still not verified on hardware after Round 1
+
+- Exact-alarm **on-time** firing at deadline (emulator EXACT sessions were ended
+  manually, rebooted, or revocation-expired via backup; A53 EXACT path was not driven
+  this round — exact access starts off for sideloaded builds there).
+- Grant-broadcast label recovery captured live (see above — completed during the
+  settings visit; switch re-grant itself verified, controller path Robolectric-covered).
+- Restore-original **Cancel** tap on hardware (confirm-cancel is Robolectric-covered;
+  device verified the confirm path).
+- A53 was not re-driven this round (Round 1 device work was emulator-only; A53 system
+  configuration untouched — no `pm clear`, no wipe, data preserved across reinstalls).
+

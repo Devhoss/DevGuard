@@ -184,7 +184,7 @@ test-only dependencies, nothing extra ships in the APK):
 ./gradlew :app:testDebugUnitTest
 ```
 
-239 tests cover the typed config model, the application engine, profile storage and
+253 tests cover the typed config model, the application engine, profile storage and
 pipeline, the persistent timed-session engine (store, controller, AlarmManager
 scheduler and recovery receivers), session UI, notifications and conflict resolution,
 and the legacy Safe Mode/snapshot contracts. See
