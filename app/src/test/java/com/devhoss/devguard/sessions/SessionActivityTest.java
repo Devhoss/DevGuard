@@ -6,10 +6,15 @@ import static org.robolectric.Shadows.shadowOf;
 
 import android.Manifest;
 import android.app.Application;
+import android.app.AlertDialog;
 import android.content.Context;
+import android.content.DialogInterface;
+import android.content.Intent;
 import android.os.Looper;
 import android.provider.Settings;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
 
 import com.devhoss.devguard.DevSettings;
 import com.devhoss.devguard.R;
@@ -73,6 +78,68 @@ public class SessionActivityTest {
         public boolean awaitTermination(long timeout, java.util.concurrent.TimeUnit unit) {
             return true;
         }
+    }
+
+    private static final class RejectingExecutor
+            extends java.util.concurrent.AbstractExecutorService {
+        @Override
+        public void execute(Runnable command) {
+            throw new java.util.concurrent.RejectedExecutionException("queue full (test)");
+        }
+
+        @Override
+        public void shutdown() {
+        }
+
+        @Override
+        public java.util.List<Runnable> shutdownNow() {
+            return java.util.List.of();
+        }
+
+        @Override
+        public boolean isShutdown() {
+            return false;
+        }
+
+        @Override
+        public boolean isTerminated() {
+            return false;
+        }
+
+        @Override
+        public boolean awaitTermination(long timeout, java.util.concurrent.TimeUnit unit) {
+            return true;
+        }
+    }
+
+    private static TextView findTextButton(View root, String text) {
+        if (root instanceof TextView && text.equals(((TextView) root).getText().toString())) {
+            return (TextView) root;
+        }
+        if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                TextView hit = findTextButton(group.getChildAt(i), text);
+                if (hit != null) {
+                    return hit;
+                }
+            }
+        }
+        return null;
+    }
+
+    private float windowScale() {
+        return Settings.Global.getFloat(context.getContentResolver(),
+                "window_animation_scale", -1f);
+    }
+
+    private Session startConflictSession() {
+        Session started = startActive();
+        Settings.Global.putFloat(
+                context.getContentResolver(), "window_animation_scale", 0.75f);
+        Session settled = controller.restoreSession(started.id);
+        assertEquals(SessionStatus.COMPLETED_WITH_CONFLICTS, settled.status);
+        return started;
     }
 
     private static EnvironmentConfig profileConfig() {
@@ -167,6 +234,116 @@ public class SessionActivityTest {
                 activity.findViewById(R.id.session_conflicts_container);
         assertTrue("expected at least one conflict row", container.getChildCount() >= 1);
         assertEquals(View.VISIBLE, activity.findViewById(R.id.btn_discard).getVisibility());
+    }
+
+    @Test
+    public void restoringExposesNoActions() {
+        Session started = startActive();
+        assertTrue(store.transitionStatus(started.id,
+                java.util.EnumSet.of(SessionStatus.ACTIVE),
+                SessionStatus.RESTORING, System.currentTimeMillis()));
+
+        SessionActivity activity = launch().get();
+        assertEquals(View.GONE, activity.findViewById(R.id.btn_extend).getVisibility());
+        assertEquals(View.GONE, activity.findViewById(R.id.btn_end).getVisibility());
+        assertEquals(View.GONE, activity.findViewById(R.id.btn_retry).getVisibility());
+        assertEquals(View.GONE, activity.findViewById(R.id.btn_discard).getVisibility());
+    }
+
+    @Test
+    public void restoreOriginalCancelLeavesValueAndObligation() {
+        Session started = startConflictSession();
+        SessionActivity activity = launch().get();
+        TextView restoreButton = findTextButton(
+                activity.findViewById(R.id.session_conflicts_container), "Restore original");
+        assertTrue(restoreButton != null);
+        restoreButton.performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+
+        AlertDialog dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        assertTrue(dialog != null && dialog.isShowing());
+        assertEquals(0.75f, windowScale(), 0.0f);
+        dialog.getButton(DialogInterface.BUTTON_NEGATIVE).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(0.75f, windowScale(), 0.0f);
+        assertTrue(store.findBlockingSessionId() != null);
+        assertEquals(started.id, store.findBlockingSessionId());
+    }
+
+    @Test
+    public void restoreOriginalConfirmOverwritesWithOriginal() {
+        startConflictSession();
+        SessionActivity activity = launch().get();
+        TextView restoreButton = findTextButton(
+                activity.findViewById(R.id.session_conflicts_container), "Restore original");
+        assertTrue(restoreButton != null);
+        restoreButton.performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+
+        AlertDialog dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        assertTrue(dialog != null && dialog.isShowing());
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(1.0f, windowScale(), 0.0f);
+        assertTrue(store.findBlockingSessionId() == null);
+    }
+
+    @Test
+    public void restoreOriginalFailedOverwriteLeavesObligation() {
+        startConflictSession();
+        SessionActivity activity = launch().get();
+        TextView restoreButton = findTextButton(
+                activity.findViewById(R.id.session_conflicts_container), "Restore original");
+        assertTrue(restoreButton != null);
+        shadowOf((Application) context)
+                .denyPermissions(Manifest.permission.WRITE_SECURE_SETTINGS);
+        restoreButton.performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+
+        AlertDialog dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        assertTrue(dialog != null && dialog.isShowing());
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(0.75f, windowScale(), 0.0f);
+        assertTrue("obligation must remain after failed overwrite",
+                store.findBlockingSessionId() != null);
+    }
+
+    @Test
+    public void rejectedSubmissionRestoresButtonsAndLeavesSessionUnchanged() {
+        Session started = startActive();
+        ActivityController<SessionActivity> activityController = launch();
+        SessionActivity activity = activityController.get();
+        SessionUi.setExecutorForTesting(new RejectingExecutor());
+        try {
+            activity.findViewById(R.id.btn_end).performClick();
+            shadowOf(Looper.getMainLooper()).idle();
+            AlertDialog dialog =
+                    org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+            assertTrue(dialog != null && dialog.isShowing());
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+            shadowOf(Looper.getMainLooper()).idle();
+            assertTrue("buttons must be re-enabled after rejection",
+                    activity.findViewById(R.id.btn_end).isEnabled());
+            assertEquals(SessionStatus.ACTIVE, store.getSession(started.id).status);
+        } finally {
+            SessionUi.setExecutorForTesting(new DirectExecutor());
+        }
+    }
+
+    @Test
+    public void completionIntentShowsCompletionState() {
+        Intent intent = new Intent(context, SessionActivity.class);
+        intent.putExtra(SessionNotifications.EXTRA_SESSION_ID, "finished-1");
+        intent.putExtra(SessionNotifications.EXTRA_STATUS_NAME,
+                SessionStatus.COMPLETED.name());
+        intent.putExtra(SessionNotifications.EXTRA_PROFILE_NAME, "Temp");
+        SessionActivity activity = Robolectric.buildActivity(SessionActivity.class, intent)
+                .create().start().resume().get();
+        shadowOf(Looper.getMainLooper()).idle();
+        TextView title = activity.findViewById(R.id.session_empty_title);
+        assertEquals(activity.getString(R.string.session_notif_completed_title),
+                title.getText().toString());
     }
 
     @Test

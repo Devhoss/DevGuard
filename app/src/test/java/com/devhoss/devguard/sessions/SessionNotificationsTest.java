@@ -71,6 +71,9 @@ public class SessionNotificationsTest {
         assertTrue(notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString()
                 .contains("Temp"));
         assertNotNull(manager.getNotificationChannel("timed_sessions"));
+        // Repeated delivery for the same session replaces its own notification.
+        assertTrue(SessionNotifications.maybeNotify(context, session(SessionStatus.COMPLETED)));
+        assertEquals(1, shadowManager.getAllNotifications().size());
     }
 
     @Test

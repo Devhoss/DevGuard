@@ -17,6 +17,10 @@ import com.devhoss.devguard.R;
  */
 public final class SessionNotifications {
 
+    public static final String EXTRA_SESSION_ID = "session_id";
+    public static final String EXTRA_STATUS_NAME = "status_name";
+    public static final String EXTRA_PROFILE_NAME = "profile_name";
+
     private static final String CHANNEL_ID = "timed_sessions";
 
     private SessionNotifications() {
@@ -74,6 +78,9 @@ public final class SessionNotifications {
         }
         Intent open = new Intent(app, SessionActivity.class);
         open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        open.putExtra(EXTRA_SESSION_ID, session.id);
+        open.putExtra(EXTRA_STATUS_NAME, session.status.name());
+        open.putExtra(EXTRA_PROFILE_NAME, session.profileName);
         PendingIntent contentIntent = PendingIntent.getActivity(
                 app, session.id.hashCode(), open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);

@@ -30,8 +30,18 @@ public final class SessionBootReceiver extends BaseSessionReceiver {
         SessionController controller = SessionRuntime.controller(context);
         try {
             if (bootLike) {
+                // Capture the blocking identity BEFORE rescheduling: a clean completion
+                // inside rescheduleAfterBoot() is no longer blocking afterwards, and
+                // its notification would otherwise be lost.
+                String preBlockingId = peekBlockingSessionId(context);
                 controller.rescheduleAfterBoot();
-                notifyIfConcluded(context);
+                if (preBlockingId != null) {
+                    Session after = controller.sessionOf(preBlockingId);
+                    if (after != null
+                            && SessionNotifications.maybeNotify(context, after)) {
+                        RefreshCenter.refreshAll(context);
+                    }
+                }
             } else {
                 controller.handleExactPermissionGranted();
             }
@@ -40,18 +50,10 @@ public final class SessionBootReceiver extends BaseSessionReceiver {
         }
     }
 
-    /** After boot rescheduling, an overdue session may have been restored: tell the user. */
-    private void notifyIfConcluded(Context context) {
+    private static String peekBlockingSessionId(Context context) {
         SessionStore store = new SessionStore(context);
         try {
-            String blockingId = store.findBlockingSessionId();
-            if (blockingId == null) {
-                return;
-            }
-            Session session = store.getSession(blockingId);
-            if (session != null && SessionNotifications.maybeNotify(context, session)) {
-                RefreshCenter.refreshAll(context);
-            }
+            return store.findBlockingSessionId();
         } finally {
             store.close();
         }

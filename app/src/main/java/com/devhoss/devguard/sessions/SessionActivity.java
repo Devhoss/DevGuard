@@ -3,10 +3,10 @@ package com.devhoss.devguard.sessions;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.SystemClock;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -16,15 +16,11 @@ import com.devhoss.devguard.RefreshCenter;
 import com.devhoss.devguard.ThemeHelper;
 import com.devhoss.devguard.Ui;
 import com.devhoss.devguard.environment.AndroidSettingGateway;
-import com.devhoss.devguard.environment.EnvironmentController;
 import com.devhoss.devguard.profiles.ProfileUi;
-import com.devhoss.devguard.profiles.SessionStore;
-import com.devhoss.devguard.settings.SettingId;
 import com.devhoss.devguard.settings.SettingValue;
 
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 
 /**
  * Timed-session screen: shows the single blocking session exactly as persisted and
@@ -36,8 +32,10 @@ import java.util.Map;
  */
 public class SessionActivity extends Activity {
 
-    private SessionStore store;
+    private SessionController controller;
     private View emptyCard;
+    private TextView emptyTitleView;
+    private TextView emptyBodyView;
     private View sessionCard;
     private TextView profileNameView;
     private TextView statusTitleView;
@@ -56,6 +54,8 @@ public class SessionActivity extends Activity {
     private String cachedBlockingId;
     private boolean resumed;
     private boolean operationRunning;
+    private String completionStatusName;
+    private String completionProfileName;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private int tickCount;
@@ -86,8 +86,8 @@ public class SessionActivity extends Activity {
     private static final class ScreenData {
         Session session;
         String blockingId;
-        List<SessionUi.ConflictEntry> conflicts = Collections.emptyList();
-        Map<SettingId, SettingValue> live = Collections.emptyMap();
+        boolean failed;
+        List<SessionController.RecoveryEntry> conflicts = Collections.emptyList();
     }
 
     @Override
@@ -102,8 +102,14 @@ public class SessionActivity extends Activity {
         setContentView(R.layout.activity_session);
         ThemeHelper.applySystemBarIcons(this);
 
-        store = new SessionStore(this);
+        controller = SessionRuntime.controller(this);
+        completionStatusName = getIntent().getStringExtra(
+                SessionNotifications.EXTRA_STATUS_NAME);
+        completionProfileName = getIntent().getStringExtra(
+                SessionNotifications.EXTRA_PROFILE_NAME);
         emptyCard = findViewById(R.id.session_empty_card);
+        emptyTitleView = findViewById(R.id.session_empty_title);
+        emptyBodyView = findViewById(R.id.session_empty_body);
         sessionCard = findViewById(R.id.session_card);
         profileNameView = findViewById(R.id.session_profile_name);
         statusTitleView = findViewById(R.id.session_status_title);
@@ -144,8 +150,8 @@ public class SessionActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        if (store != null) {
-            store.close();
+        if (controller != null) {
+            controller.close();
         }
         super.onDestroy();
     }
@@ -155,33 +161,42 @@ public class SessionActivity extends Activity {
         if (operationRunning) {
             return;
         }
-        SessionUi.executor().execute(() -> {
-            if (reconcileFirst) {
-                SessionController controller = SessionRuntime.controller(this);
-                try {
+        boolean queued = SessionUi.submit(() -> {
+            ScreenData data;
+            try {
+                if (reconcileFirst) {
                     controller.reconcileOnLaunch();
-                } finally {
-                    controller.close();
                 }
+                data = loadData();
+            } catch (RuntimeException e) {
+                data = new ScreenData();
+                data.failed = true;
             }
-            ScreenData data = loadData();
-            runOnUiThread(() -> applyData(data));
+            final ScreenData result = data;
+            runOnUiThread(() -> applyData(result));
         });
+        if (!queued) {
+            runOnUiThread(() -> applyData(failedData()));
+        }
+    }
+
+    private static ScreenData failedData() {
+        ScreenData data = new ScreenData();
+        data.failed = true;
+        return data;
     }
 
     private ScreenData loadData() {
         ScreenData data = new ScreenData();
-        data.blockingId = store.findBlockingSessionId();
+        data.blockingId = controller.blockingSessionId();
         if (data.blockingId == null) {
             return data;
         }
-        data.session = store.getSession(data.blockingId);
+        data.session = controller.sessionOf(data.blockingId);
         if (data.session != null
                 && (data.session.status == SessionStatus.COMPLETED_WITH_CONFLICTS
                         || data.session.status == SessionStatus.FAILED_INTERRUPTED)) {
-            data.conflicts = SessionUi.conflictEntries(store, data.session);
-            data.live = EnvironmentController.readCurrent(
-                    new AndroidSettingGateway(getApplicationContext())).values();
+            data.conflicts = controller.recoveryEntries(data.blockingId);
         }
         return data;
     }
@@ -194,8 +209,31 @@ public class SessionActivity extends Activity {
         cachedBlockingId = data.blockingId;
         operationRunning = false;
 
+        if (data.failed) {
+            emptyCard.setVisibility(View.GONE);
+            sessionCard.setVisibility(View.VISIBLE);
+            profileNameView.setText("");
+            statusTitleView.setText("");
+            remainingView.setVisibility(View.GONE);
+            endsAtView.setVisibility(View.GONE);
+            modeView.setVisibility(View.GONE);
+            detailView.setText(R.string.session_op_failed);
+            conflictsCard.setVisibility(View.GONE);
+            setActionsVisible(false, false, false, false);
+            return;
+        }
+
         if (data.blockingId == null) {
             emptyCard.setVisibility(View.VISIBLE);
+            if (completionStatusName != null) {
+                int[] texts = completionTexts(completionStatusName);
+                emptyTitleView.setText(texts[0]);
+                emptyBodyView.setText(getString(texts[1],
+                        completionProfileName == null ? "" : completionProfileName));
+            } else {
+                emptyTitleView.setText(R.string.session_none_title);
+                emptyBodyView.setText(R.string.session_none_body);
+            }
             sessionCard.setVisibility(View.GONE);
             conflictsCard.setVisibility(View.GONE);
             setActionsVisible(false, false, false, false);
@@ -235,7 +273,7 @@ public class SessionActivity extends Activity {
         endsAtView.setText(getString(R.string.session_ends_at,
                 Ui.timestamp(this, session.endsAtWallMs)));
         modeView.setVisibility(View.VISIBLE);
-        modeView.setText(modeText(session.schedulingMode));
+        modeView.setText(modeText(session));
 
         boolean conflictStatus = session.status == SessionStatus.COMPLETED_WITH_CONFLICTS
                 || session.status == SessionStatus.FAILED_INTERRUPTED;
@@ -245,13 +283,13 @@ public class SessionActivity extends Activity {
             buildConflictRows(data);
         }
 
+        // RESTORING exposes no actions: a receiver may already be restoring on its
+        // own executor, and a competing restore/discard would race its transition.
         setActionsVisible(
                 activeLike,
                 activeLike,
-                session.status == SessionStatus.RESTORING
-                        || session.status == SessionStatus.RESTORE_FAILED,
-                session.status == SessionStatus.RESTORING
-                        || session.status == SessionStatus.RESTORE_FAILED
+                session.status == SessionStatus.RESTORE_FAILED,
+                session.status == SessionStatus.RESTORE_FAILED
                         || conflictStatus);
     }
 
@@ -292,15 +330,36 @@ public class SessionActivity extends Activity {
         }
     }
 
-    private int modeText(SchedulingMode mode) {
-        switch (mode) {
+    private int modeText(Session session) {
+        switch (SessionUi.modeDisplay(
+                session.schedulingMode, SessionUi.canScheduleExactAlarms(this))) {
             case EXACT:
                 return R.string.session_mode_exact;
-            case EXACT_FALLBACK:
+            case EXACT_UNAVAILABLE:
+                return R.string.session_mode_exact_revoked;
+            case FALLBACK:
                 return R.string.session_mode_exact_fallback;
             case INEXACT:
             default:
                 return R.string.session_mode_inexact;
+        }
+    }
+
+    private static int[] completionTexts(String statusName) {
+        switch (statusName) {
+            case "COMPLETED_WITH_CONFLICTS":
+                return new int[]{R.string.session_notif_conflicts_title,
+                        R.string.session_notif_conflicts_body};
+            case "RESTORE_FAILED":
+                return new int[]{R.string.session_notif_failed_title,
+                        R.string.session_notif_failed_body};
+            case "FAILED_INTERRUPTED":
+                return new int[]{R.string.session_notif_interrupted_title,
+                        R.string.session_notif_interrupted_body};
+            case "COMPLETED":
+            default:
+                return new int[]{R.string.session_notif_completed_title,
+                        R.string.session_notif_completed_body};
         }
     }
 
@@ -328,16 +387,12 @@ public class SessionActivity extends Activity {
     }
 
     private long remainingNow(Session session) {
-        return SessionUi.remainingMs(
-                session,
-                SystemClock.elapsedRealtime(),
-                System.currentTimeMillis(),
-                AndroidAlarmScheduler.bootCountOf(this));
+        return controller.remainingMs(session);
     }
 
     private void buildConflictRows(ScreenData data) {
         conflictsContainer.removeAllViews();
-        for (SessionUi.ConflictEntry entry : data.conflicts) {
+        for (SessionController.RecoveryEntry entry : data.conflicts) {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.VERTICAL);
             row.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 10));
@@ -350,10 +405,9 @@ public class SessionActivity extends Activity {
             row.addView(title);
 
             TextView detail = new TextView(this);
-            SettingValue live = data.live.get(entry.settingId);
             detail.setText(getString(R.string.session_conflict_detail,
-                    ProfileUi.formatValue(this, entry.sessionValue),
-                    ProfileUi.formatValue(this, live)));
+                    ProfileUi.formatValue(this, entry.intended),
+                    ProfileUi.formatValue(this, entry.observed)));
             detail.setTextColor(getColor(R.color.text_secondary));
             detail.setTextSize(13);
             row.addView(detail);
@@ -370,6 +424,7 @@ public class SessionActivity extends Activity {
             acceptParams.setMarginEnd(Ui.dp(this, 6));
             accept.setLayoutParams(acceptParams);
             restore.setLayoutParams(new LinearLayout.LayoutParams(0, Ui.dp(this, 44), 1f));
+            restore.setVisibility(entry.restoreAllowed ? View.VISIBLE : View.GONE);
             buttons.addView(accept);
             buttons.addView(restore);
             row.addView(buttons);
@@ -377,7 +432,7 @@ public class SessionActivity extends Activity {
         }
     }
 
-    private TextView conflictButton(int textRes, SessionUi.ConflictEntry entry, boolean accept) {
+    private TextView conflictButton(int textRes, SessionController.RecoveryEntry entry, boolean accept) {
         TextView button = new TextView(this);
         button.setText(textRes);
         button.setGravity(android.view.Gravity.CENTER);
@@ -389,8 +444,13 @@ public class SessionActivity extends Activity {
         button.setBackgroundResource(R.drawable.bg_button_secondary);
         button.setTag(entry);
         button.setOnClickListener(v -> {
-            SessionUi.ConflictEntry resolved = (SessionUi.ConflictEntry) v.getTag();
-            resolveConflict(resolved, accept);
+            SessionController.RecoveryEntry resolved =
+                    (SessionController.RecoveryEntry) v.getTag();
+            if (accept) {
+                resolveConflict(resolved, true);
+            } else {
+                confirmRestoreOriginal(resolved);
+            }
         });
         return button;
     }
@@ -404,20 +464,24 @@ public class SessionActivity extends Activity {
         }
         operationRunning = true;
         setActionsEnabled(false);
-        SessionUi.executor().execute(() -> {
-            SessionController.ExtendOutcome outcome;
-            SessionController controller = SessionRuntime.controller(this);
+        boolean queued = SessionUi.submit(() -> {
+            SessionController.ExtendOutcome result = null;
+            RuntimeException error = null;
             try {
-                outcome = controller.extendSession(sessionId, 15L * 60_000L);
-            } finally {
-                controller.close();
+                result = controller.extendSession(sessionId, 15L * 60_000L);
+            } catch (RuntimeException e) {
+                error = e;
             }
-            final SessionController.ExtendOutcome result = outcome;
+            final SessionController.ExtendOutcome outcome = result;
+            final RuntimeException failure = error;
             runOnUiThread(() -> {
                 operationRunning = false;
-                if (!result.extended) {
+                setActionsEnabled(true);
+                if (failure != null || outcome == null) {
+                    Ui.toast(this, getString(R.string.session_op_failed));
+                } else if (!outcome.extended) {
                     Ui.toast(this, getString(R.string.session_extend_failed));
-                } else if (!result.schedulingConfirmed) {
+                } else if (!outcome.schedulingConfirmed) {
                     Ui.toast(this, getString(R.string.session_extend_unconfirmed));
                 } else {
                     Ui.toast(this, getString(R.string.session_extended_toast));
@@ -425,6 +489,11 @@ public class SessionActivity extends Activity {
                 refresh(false);
             });
         });
+        if (!queued) {
+            operationRunning = false;
+            setActionsEnabled(true);
+            Ui.toast(this, getString(R.string.session_op_failed));
+        }
     }
 
     private void confirmEndNow() {
@@ -443,56 +512,104 @@ public class SessionActivity extends Activity {
         }
         operationRunning = true;
         setActionsEnabled(false);
-        SessionUi.executor().execute(() -> {
-            Session settled;
-            SessionController controller = SessionRuntime.controller(this);
+        boolean queued = SessionUi.submit(() -> {
+            Session settled = null;
+            RuntimeException error = null;
             try {
                 controller.restoreSession(sessionId);
                 settled = controller.sessionOf(sessionId);
-            } finally {
-                controller.close();
+            } catch (RuntimeException e) {
+                error = e;
             }
             final Session result = settled;
+            final RuntimeException failure = error;
             runOnUiThread(() -> {
                 operationRunning = false;
+                setActionsEnabled(true);
                 RefreshCenter.refreshAll(this);
-                if (result != null) {
+                if (failure != null) {
+                    Ui.toast(this, getString(R.string.session_op_failed));
+                } else if (result != null) {
                     SessionNotifications.maybeNotify(this, result);
-                }
-                if (result != null && result.status == SessionStatus.COMPLETED) {
-                    Ui.toast(this, getString(R.string.session_restored_toast));
+                    if (result.status == SessionStatus.COMPLETED) {
+                        Ui.toast(this, getString(R.string.session_restored_toast));
+                    }
                 }
                 refresh(false);
             });
         });
+        if (!queued) {
+            operationRunning = false;
+            setActionsEnabled(true);
+            Ui.toast(this, getString(R.string.session_op_failed));
+        }
     }
 
-    private void resolveConflict(SessionUi.ConflictEntry entry, boolean accept) {
+    private void confirmRestoreOriginal(SessionController.RecoveryEntry entry) {
+        if (operationRunning) {
+            return;
+        }
+        boolean queued = SessionUi.submit(() -> {
+            SettingValue liveNow = new AndroidSettingGateway(getApplicationContext())
+                    .read(entry.settingId);
+            runOnUiThread(() -> showRestoreConfirm(entry, liveNow));
+        });
+        if (!queued) {
+            Ui.toast(this, getString(R.string.session_op_failed));
+        }
+    }
+
+    private void showRestoreConfirm(SessionController.RecoveryEntry entry, SettingValue liveNow) {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+        new AlertDialog.Builder(this, R.style.AppTheme_Dialog)
+                .setTitle(R.string.session_restore_confirm_title)
+                .setMessage(getString(R.string.session_restore_confirm_body,
+                        ProfileUi.label(this, entry.settingId),
+                        ProfileUi.formatValue(this, liveNow),
+                        ProfileUi.formatValue(this, entry.original)))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.session_conflict_restore_original,
+                        (dialog, which) -> resolveConflict(entry, false))
+                .show();
+    }
+
+    private void resolveConflict(SessionController.RecoveryEntry entry, boolean accept) {
         if (operationRunning) {
             return;
         }
         operationRunning = true;
         setActionsEnabled(false);
-        SessionUi.executor().execute(() -> {
-            boolean resolved;
-            SessionController controller = SessionRuntime.controller(this);
+        boolean queued = SessionUi.submit(() -> {
+            RuntimeException error = null;
             try {
                 if (accept) {
-                    resolved = controller.acceptCurrent(
+                    controller.acceptCurrent(
                             entry.sessionId, entry.operation, entry.operationId, entry.settingId);
                 } else {
-                    resolved = controller.overwriteWithOriginal(
+                    controller.overwriteWithOriginal(
                             entry.sessionId, entry.operation, entry.operationId, entry.settingId);
                 }
-            } finally {
-                controller.close();
+            } catch (RuntimeException e) {
+                error = e;
             }
+            final RuntimeException failure = error;
             runOnUiThread(() -> {
                 operationRunning = false;
+                setActionsEnabled(true);
                 RefreshCenter.refreshAll(this);
+                if (failure != null) {
+                    Ui.toast(this, getString(R.string.session_op_failed));
+                }
                 refresh(false);
             });
         });
+        if (!queued) {
+            operationRunning = false;
+            setActionsEnabled(true);
+            Ui.toast(this, getString(R.string.session_op_failed));
+        }
     }
 
     private void confirmDiscard() {
@@ -511,18 +628,28 @@ public class SessionActivity extends Activity {
         }
         operationRunning = true;
         setActionsEnabled(false);
-        SessionUi.executor().execute(() -> {
-            SessionController controller = SessionRuntime.controller(this);
+        boolean queued = SessionUi.submit(() -> {
+            RuntimeException error = null;
             try {
                 controller.discardRecovery(sessionId);
-            } finally {
-                controller.close();
+            } catch (RuntimeException e) {
+                error = e;
             }
+            final RuntimeException failure = error;
             runOnUiThread(() -> {
                 operationRunning = false;
+                setActionsEnabled(true);
                 RefreshCenter.refreshAll(this);
+                if (failure != null) {
+                    Ui.toast(this, getString(R.string.session_op_failed));
+                }
                 refresh(false);
             });
         });
+        if (!queued) {
+            operationRunning = false;
+            setActionsEnabled(true);
+            Ui.toast(this, getString(R.string.session_op_failed));
+        }
     }
 }

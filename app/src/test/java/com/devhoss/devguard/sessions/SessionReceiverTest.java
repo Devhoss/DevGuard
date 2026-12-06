@@ -354,6 +354,13 @@ public class SessionReceiverTest {
                 store.getSession(started.id).status == SessionStatus.COMPLETED);
         assertEquals(0, getGlobal(DevSettings.KEY_DEV_OPTIONS));
         assertEquals(1.0f, getFloatGlobal("window_animation_scale"), 0.0f);
+
+        // Boot-time clean completion still posts its notification (identity was
+        // captured before rescheduling completed the restore).
+        NotificationManager bootManager = (NotificationManager)
+                context.getSystemService(Context.NOTIFICATION_SERVICE);
+        awaitTrue("boot completion notification posted", () ->
+                shadowOf(bootManager).getAllNotifications().size() >= 1);
     }
 
     @Test
