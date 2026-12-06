@@ -38,6 +38,7 @@ import com.devhoss.devguard.settings.SettingValue;
 import com.devhoss.devguard.sessions.SchedulingMode;
 import com.devhoss.devguard.sessions.Session;
 import com.devhoss.devguard.sessions.SessionActivity;
+import com.devhoss.devguard.sessions.SessionStatus;
 import com.devhoss.devguard.sessions.SessionConflictException;
 import com.devhoss.devguard.sessions.SessionController;
 import com.devhoss.devguard.sessions.SessionRuntime;
@@ -56,8 +57,12 @@ public class ProfilesActivity extends Activity {
     private static final int REQUEST_NOTIFICATIONS = 1203;
 
     private ProfileStore store;
+    private SessionStore sessionStore;
     private AndroidSettingGateway gateway;
     private LinearLayout listContainer;
+    private View sessionCardView;
+    private TextView sessionSummaryView;
+    private TextView sessionDetailView;
     private View emptyCard;
     private View permissionCard;
     private TextView countView;
@@ -94,10 +99,16 @@ public class ProfilesActivity extends Activity {
         ThemeHelper.applySystemBarIcons(this);
 
         store = new ProfileStore(this);
+        sessionStore = new SessionStore(this);
         gateway = new AndroidSettingGateway(this);
         store.seedStarterTemplatesIfEmpty();
 
         listContainer = findViewById(R.id.profiles_list);
+        sessionCardView = findViewById(R.id.session_card_profiles);
+        sessionSummaryView = findViewById(R.id.session_profiles_summary);
+        sessionDetailView = findViewById(R.id.session_profiles_detail);
+        findViewById(R.id.session_profiles_manage).setOnClickListener(v ->
+                startActivity(new Intent(this, SessionActivity.class)));
         emptyCard = findViewById(R.id.profiles_empty);
         permissionCard = findViewById(R.id.permission_card);
         countView = findViewById(R.id.profiles_count);
@@ -179,6 +190,9 @@ public class ProfilesActivity extends Activity {
         if (store != null) {
             store.close();
         }
+        if (sessionStore != null) {
+            sessionStore.close();
+        }
         super.onDestroy();
     }
 
@@ -192,19 +206,44 @@ public class ProfilesActivity extends Activity {
         countView.setText(getString(R.string.profiles_count, profiles.size()));
         emptyCard.setVisibility(profiles.isEmpty() ? View.VISIBLE : View.GONE);
 
+        // Session blocker state comes straight from persisted store state on every
+        // reload (including receiver-driven refreshes), never from cached UI state.
+        String blockingId = sessionStore.findBlockingSessionId();
+        boolean timerBlocked = blockingId != null;
+        if (!timerBlocked) {
+            sessionCardView.setVisibility(View.GONE);
+        } else {
+            Session blocking = sessionStore.getSession(blockingId);
+            sessionCardView.setVisibility(View.VISIBLE);
+            if (blocking == null) {
+                sessionSummaryView.setText(getString(R.string.session_dashboard_attention,
+                        getString(R.string.session_screen_title)));
+                sessionDetailView.setText(R.string.session_profiles_blocked_review);
+            } else if (blocking.status == SessionStatus.ACTIVE
+                    || blocking.status == SessionStatus.ACTIVE_PARTIAL) {
+                sessionSummaryView.setText(getString(R.string.session_dashboard_active,
+                        blocking.profileName, Ui.timestamp(this, blocking.endsAtWallMs)));
+                sessionDetailView.setText(R.string.session_profiles_blocked_active);
+            } else {
+                sessionSummaryView.setText(getString(R.string.session_dashboard_attention,
+                        blocking.profileName));
+                sessionDetailView.setText(R.string.session_profiles_blocked_review);
+            }
+        }
+
         listContainer.removeAllViews();
         Map<SettingId, SettingValue> current =
                 EnvironmentController.readCurrent(gateway).values();
         LayoutInflater inflater = getLayoutInflater();
         for (Profile profile : profiles) {
             View row = inflater.inflate(R.layout.row_profile, listContainer, false);
-            bindRow(row, profile, current);
+            bindRow(row, profile, current, timerBlocked);
             listContainer.addView(row);
         }
     }
 
     private void bindRow(
-            View row, Profile profile, Map<SettingId, SettingValue> current) {
+            View row, Profile profile, Map<SettingId, SettingValue> current, boolean timerBlocked) {
         TextView name = row.findViewById(R.id.profile_name);
         TextView state = row.findViewById(R.id.profile_state);
         TextView description = row.findViewById(R.id.profile_description);
@@ -237,6 +276,8 @@ public class ProfilesActivity extends Activity {
                         showApplyPreview(profile);
                     }
                 });
+        row.findViewById(R.id.profile_action_timer).setVisibility(
+                timerBlocked ? View.GONE : View.VISIBLE);
         row.findViewById(R.id.profile_action_timer).setOnClickListener(
                 new View.OnClickListener() {
                     @Override
@@ -619,7 +660,7 @@ public class ProfilesActivity extends Activity {
 
     private void startSessionInBackground(Profile profile, long durationMs, SchedulingMode mode) {
         sessionStartInFlight = true;
-        SessionUi.executor().execute(() -> {
+        boolean queued = SessionUi.submit(() -> {
             Session started = null;
             RuntimeException failure = null;
             SessionController controller = SessionRuntime.controller(this);
@@ -652,6 +693,10 @@ public class ProfilesActivity extends Activity {
                 }
             });
         });
+        if (!queued) {
+            sessionStartInFlight = false;
+            showStartFailure(getString(R.string.session_op_failed));
+        }
     }
 
     private void onSessionStarted(Session session) {
@@ -682,8 +727,9 @@ public class ProfilesActivity extends Activity {
     }
 
     /**
-     * Contextual, once-only notification permission request after the first successful
-     * session start. Denial changes nothing about the session itself.
+     * Contextual, once-only notification explanation shown before the system request:
+     * the user explicitly enables session alerts or chooses Not now. Denial (either
+     * choice) changes nothing about session creation, scheduling, or recovery.
      */
     private void maybeRequestNotificationPermission() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
@@ -696,8 +742,16 @@ public class ProfilesActivity extends Activity {
         if (SessionUi.notificationPermissionAsked(this)) {
             return;
         }
-        requestPermissions(
-                new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQUEST_NOTIFICATIONS);
+        new AlertDialog.Builder(this, R.style.AppTheme_Dialog)
+                .setTitle(R.string.session_notif_rationale_title)
+                .setMessage(R.string.session_notif_rationale_body)
+                .setNegativeButton(R.string.session_notif_not_now,
+                        (dialog, which) -> SessionUi.markNotificationPermissionAsked(this))
+                .setPositiveButton(R.string.session_notif_enable,
+                        (dialog, which) -> requestPermissions(
+                                new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                                REQUEST_NOTIFICATIONS))
+                .show();
     }
 
     @Override

@@ -50,6 +50,7 @@ public class MainActivity extends Activity {
     private TextView snapshotTime;
     private TextView snapshotRestore;
     private TextView sessionSummary;
+    private View sessionDashboardSection;
     private LinearLayout permissionCard;
     private View rowDev;
     private View rowUsb;
@@ -153,6 +154,7 @@ public class MainActivity extends Activity {
         snapshotTime = findViewById(R.id.snapshot_time);
         snapshotRestore = findViewById(R.id.snapshot_restore);
         sessionSummary = findViewById(R.id.session_summary);
+        sessionDashboardSection = findViewById(R.id.session_dashboard_section);
         permissionCard = findViewById(R.id.permission_card);
         rowDev = findViewById(R.id.row_dev);
         rowUsb = findViewById(R.id.row_usb);
@@ -308,8 +310,9 @@ public class MainActivity extends Activity {
         if (sessionSummary == null) {
             return;
         }
-        SessionUi.executor().execute(() -> {
+        boolean queued = SessionUi.submit(() -> {
             String text = getString(R.string.session_dashboard_none);
+            boolean showSection = false;
             SessionController controller = SessionRuntime.controller(this);
             try {
                 controller.reconcileOnLaunch();
@@ -317,14 +320,19 @@ public class MainActivity extends Activity {
                 try {
                     String blockingId = store.findBlockingSessionId();
                     if (blockingId != null) {
+                        showSection = true;
                         Session session = store.getSession(blockingId);
                         if (session == null) {
                             text = getString(R.string.session_dashboard_attention,
                                     getString(R.string.session_screen_title));
-                        } else if (session.status == SessionStatus.ACTIVE
-                                || session.status == SessionStatus.ACTIVE_PARTIAL) {
-                            text = getString(R.string.session_dashboard_active,
-                                    session.profileName, Ui.timestamp(this, session.endsAtWallMs));
+                        } else if (session.status == SessionStatus.ACTIVE) {
+                            text = getString(R.string.session_dashboard_remaining,
+                                    session.profileName,
+                                    SessionUi.formatRemaining(controller.remainingMs(session)));
+                        } else if (session.status == SessionStatus.ACTIVE_PARTIAL) {
+                            text = getString(R.string.session_dashboard_active_partial,
+                                    session.profileName,
+                                    SessionUi.formatRemaining(controller.remainingMs(session)));
                         } else {
                             text = getString(R.string.session_dashboard_attention,
                                     session.profileName);
@@ -334,18 +342,29 @@ public class MainActivity extends Activity {
                     store.close();
                 }
             } catch (RuntimeException ignored) {
+                showSection = true;
                 text = getString(R.string.session_dashboard_attention,
                         getString(R.string.session_screen_title));
             } finally {
                 controller.close();
             }
             final String summary = text;
+            final boolean show = showSection;
             runOnUiThread(() -> {
                 if (!isFinishing() && sessionSummary != null) {
+                    sessionDashboardSection.setVisibility(show ? View.VISIBLE : View.GONE);
                     sessionSummary.setText(summary);
                 }
             });
         });
+        if (!queued) {
+            runOnUiThread(() -> {
+                if (!isFinishing() && sessionSummary != null) {
+                    sessionDashboardSection.setVisibility(View.VISIBLE);
+                    sessionSummary.setText(R.string.session_op_failed);
+                }
+            });
+        }
     }
 
     private void refresh() {

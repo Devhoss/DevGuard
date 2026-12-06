@@ -10,6 +10,8 @@ import android.app.AlarmManager;
 import android.app.AlertDialog;
 import android.app.Application;
 import android.content.Context;
+import android.content.DialogInterface;
+import android.database.sqlite.SQLiteDatabase;
 import android.os.Looper;
 import android.provider.Settings;
 import android.view.View;
@@ -19,7 +21,13 @@ import android.widget.TextView;
 
 import com.devhoss.devguard.DevSettings;
 import com.devhoss.devguard.R;
+import com.devhoss.devguard.environment.EnvironmentConfig;
+import com.devhoss.devguard.sessions.SchedulingMode;
+import com.devhoss.devguard.sessions.Session;
+import com.devhoss.devguard.sessions.SessionStatus;
 import com.devhoss.devguard.sessions.SessionUi;
+import com.devhoss.devguard.settings.SettingId;
+import com.devhoss.devguard.settings.SettingValue;
 
 import org.junit.After;
 import org.junit.Before;
@@ -123,6 +131,131 @@ public class ProfilesSessionStartTest {
         assertEquals(View.VISIBLE,
                 decor.findViewById(R.id.session_duration_error).getVisibility());
         assertTrue("dialog stays open with the validation error", dialog.isShowing());
+    }
+
+    private ProfilesActivity launchProfiles() {
+        ProfilesActivity activity = Robolectric.buildActivity(ProfilesActivity.class)
+                .create().start().resume().get();
+        shadowOf(Looper.getMainLooper()).idle();
+        return activity;
+    }
+
+    private Session seedBlockingSession(SessionStatus targetStatus) {
+        EnvironmentConfig requested = EnvironmentConfig.builder()
+                .put(SettingId.WINDOW_ANIMATION_SCALE, SettingValue.ofFloat(0.5f))
+                .build();
+        EnvironmentConfig recovery = EnvironmentConfig.recoveryBuilder()
+                .put(SettingId.DEVELOPER_OPTIONS, SettingValue.ofBoolean(true))
+                .put(SettingId.USB_DEBUGGING, SettingValue.ofBoolean(false))
+                .put(SettingId.WIRELESS_DEBUGGING, SettingValue.ofBoolean(false))
+                .put(SettingId.WINDOW_ANIMATION_SCALE, SettingValue.ofFloat(1.0f))
+                .put(SettingId.TRANSITION_ANIMATION_SCALE, SettingValue.ofFloat(1.0f))
+                .put(SettingId.ANIMATOR_DURATION_SCALE, SettingValue.ofFloat(1.0f))
+                .build();
+        long now = System.currentTimeMillis();
+        Session session = Session.prepareNew(
+                "p1", "Temp", requested, recovery, now, now + 900_000L, 900_000L,
+                0L, 0L, SchedulingMode.EXACT);
+        SessionStore store = new SessionStore(context);
+        try {
+            store.createSession(session);
+            if (targetStatus != SessionStatus.PREPARING) {
+                assertTrue(store.transitionStatus(session.id,
+                        java.util.EnumSet.of(SessionStatus.PREPARING),
+                        targetStatus, now));
+            }
+        } finally {
+            store.close();
+        }
+        return session;
+    }
+
+    private View firstRowTimerButton(ProfilesActivity activity) {
+        View list = activity.findViewById(R.id.profiles_list);
+        View firstRow = ((android.view.ViewGroup) list).getChildAt(0);
+        return firstRow.findViewById(R.id.profile_action_timer);
+    }
+
+    @Test
+    public void sessionCardHidesTimerWhileActive() {
+        seedBlockingSession(SessionStatus.PREPARING);
+        ProfilesActivity activity = launchProfiles();
+        assertEquals(View.VISIBLE,
+                activity.findViewById(R.id.session_card_profiles).getVisibility());
+        TextView summary = activity.findViewById(R.id.session_profiles_summary);
+        assertTrue(summary.getText().toString().contains("Temp"));
+        assertEquals(View.GONE, firstRowTimerButton(activity).getVisibility());
+    }
+
+    @Test
+    public void sessionCardAbsentWithoutBlocker() {
+        ProfilesActivity activity = launchProfiles();
+        assertEquals(View.GONE,
+                activity.findViewById(R.id.session_card_profiles).getVisibility());
+        assertEquals(View.VISIBLE, firstRowTimerButton(activity).getVisibility());
+    }
+
+    @Test
+    public void malformedBlockerShowsReviewCard() {
+        Session seeded = seedBlockingSession(SessionStatus.PREPARING);
+        SQLiteDatabase raw = SQLiteDatabase.openDatabase(
+                context.getDatabasePath("devguard.db").getAbsolutePath(),
+                null, SQLiteDatabase.OPEN_READWRITE);
+        try {
+            raw.execSQL("UPDATE sessions SET status = 'CORRUPT' WHERE id = ?",
+                    new Object[]{seeded.id});
+        } finally {
+            raw.close();
+        }
+        ProfilesActivity activity = launchProfiles();
+        assertEquals(View.VISIBLE,
+                activity.findViewById(R.id.session_card_profiles).getVisibility());
+        assertEquals(View.GONE, firstRowTimerButton(activity).getVisibility());
+    }
+
+    private void setAllScales(float value) {
+        Settings.Global.putFloat(context.getContentResolver(), "window_animation_scale", value);
+        Settings.Global.putFloat(context.getContentResolver(), "transition_animation_scale", value);
+        Settings.Global.putFloat(context.getContentResolver(), "animator_duration_scale", value);
+    }
+
+    private ProfilesActivity startFirstProfileSession() {
+        setAllScales(1.0f);
+        AlarmManager alarmManager = (AlarmManager)
+                context.getSystemService(Context.ALARM_SERVICE);
+        shadowOf(alarmManager).setCanScheduleExactAlarms(true);
+        ProfilesActivity activity = launchProfiles();
+        firstRowTimerButton(activity).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
+        dialog.getWindow().getDecorView()
+                .findViewById(R.id.session_start_confirm).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        return activity;
+    }
+
+    @Test
+    public void rationaleNotNowMarksAskedWithoutSystemRequest() {
+        ProfilesActivity activity = startFirstProfileSession();
+        AlertDialog rationale = ShadowAlertDialog.getLatestAlertDialog();
+        assertTrue(rationale != null && rationale.isShowing());
+        rationale.getButton(DialogInterface.BUTTON_NEGATIVE).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertTrue(SessionUi.notificationPermissionAsked(context));
+        assertTrue(shadowOf(activity).getLastRequestedPermission() == null);
+    }
+
+    @Test
+    public void rationaleEnableRequestsNotificationPermission() {
+        ProfilesActivity activity = startFirstProfileSession();
+        AlertDialog rationale = ShadowAlertDialog.getLatestAlertDialog();
+        assertTrue(rationale != null && rationale.isShowing());
+        rationale.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        org.robolectric.shadows.ShadowActivity.PermissionsRequest requested =
+                shadowOf(activity).getLastRequestedPermission();
+        assertTrue(requested != null && java.util.Arrays.asList(requested.requestedPermissions)
+                .contains(Manifest.permission.POST_NOTIFICATIONS));
     }
 
     @Test
