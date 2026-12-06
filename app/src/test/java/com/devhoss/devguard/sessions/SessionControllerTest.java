@@ -605,6 +605,35 @@ public class SessionControllerTest {
     }
 
     @Test
+    public void successfulReplacementSweepsAllOlderGenerationsAfterConfirmation() {
+        Profile profile = profile("Temp", config(
+                SettingId.WINDOW_ANIMATION_SCALE, 0.5f));
+        Session started = controller.startSession(
+                profile, 15L * 60_000L, SchedulingMode.EXACT);
+        assertEquals(0, store.getSession(started.id).scheduledGeneration);
+
+        // Simulate a lost cancellation: generation 1 confirmed at the store level
+        // (as after process death between confirmation and previous-generation
+        // cancel), leaving generation 0 orphaned and never cancelled.
+        Session current = store.getSession(started.id);
+        assertTrue(store.extendDeadline(started.id, current.endsAtWallMs,
+                current.endsAtWallMs + 60_000L, 1, clock.millis));
+        assertTrue(store.confirmScheduling(
+                started.id, 1, SchedulingMode.EXACT, clock.millis));
+        scheduler.scheduleGeneration(store.getSession(started.id));
+        assertFalse(scheduler.cancelGenerationCalls.contains(started.id + "#0"));
+
+        SessionController.ExtendOutcome outcome =
+                controller.extendSession(started.id, 15L * 60_000L);
+
+        assertTrue(outcome.schedulingConfirmed);
+        assertEquals(2, store.getSession(started.id).scheduledGeneration);
+        assertTrue(scheduler.cancelGenerationCalls.contains(started.id + "#0"));
+        assertTrue(scheduler.cancelGenerationCalls.contains(started.id + "#1"));
+        assertFalse(scheduler.cancelGenerationCalls.contains(started.id + "#2"));
+    }
+
+    @Test
     public void extendCancelsPreviouslyScheduledGenerationAfterFailedExtension() {
         Profile profile = profile("Temp", config(
                 SettingId.WINDOW_ANIMATION_SCALE, 0.5f));

@@ -603,7 +603,6 @@ public final class SessionController {
             return new ExtendOutcome(false, false, session == null ? SchedulingMode.EXACT : session.schedulingMode);
         }
         int oldGeneration = session.alarmGeneration;
-        int previouslyScheduled = session.scheduledGeneration;
         long newEnds = session.endsAtWallMs + addMs;
         boolean extended = store.extendDeadline(
                 sessionId, session.endsAtWallMs, newEnds, oldGeneration + 1, now());
@@ -611,10 +610,8 @@ public final class SessionController {
             return new ExtendOutcome(false, false, session.schedulingMode);
         }
         Session updated = store.getSession(sessionId);
+        // scheduleAndConfirm sweeps every older generation once this one confirms.
         boolean confirmed = scheduleAndConfirm(updated);
-        if (confirmed && previouslyScheduled >= 0 && previouslyScheduled != oldGeneration + 1) {
-            scheduler.cancelGeneration(sessionId, previouslyScheduled);
-        }
         Session settled = store.getSession(sessionId);
         return new ExtendOutcome(
                 true, confirmed, settled == null ? session.schedulingMode : settled.schedulingMode);
@@ -709,12 +706,8 @@ public final class SessionController {
                 || session.schedulingMode == SchedulingMode.INEXACT) {
             return;
         }
-        int previouslyScheduled = session.scheduledGeneration;
-        boolean confirmed = scheduleAndConfirm(session);
-        if (confirmed && previouslyScheduled >= 0
-                && previouslyScheduled != session.alarmGeneration) {
-            scheduler.cancelGeneration(session.id, previouslyScheduled);
-        }
+        // scheduleAndConfirm sweeps every older generation once this one confirms.
+        scheduleAndConfirm(session);
     }
 
     /** Releases the underlying store. Receivers call this after handling completes. */
@@ -922,8 +915,17 @@ public final class SessionController {
             // Generation was superseded (or the row changed) after installation:
             // cancel the just-installed alarms so no untracked generation leaks.
             scheduler.cancelGeneration(session.id, session.alarmGeneration);
+            return false;
         }
-        return confirmed;
+        // Replacement confirmed: every older generation is now obsolete. Sweep them
+        // all so orphans from crashes between earlier confirmations and their
+        // cancellations cannot survive. Failures never reach here, the current
+        // generation is never cancelled, and cancelling a never-installed
+        // PendingIntent is a harmless no-op.
+        for (int generation = 0; generation < session.alarmGeneration; generation++) {
+            scheduler.cancelGeneration(session.id, generation);
+        }
+        return true;
     }
 
     private void repairScheduling(Session session) {
