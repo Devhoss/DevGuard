@@ -191,6 +191,44 @@ public class AndroidAlarmSchedulerTest {
     }
 
     @Test
+    public void crashBetweenConfirmAndCancelStillFullyCancelledByRebuiltScheduler() {
+        Session gen0 = session(0, SchedulingMode.EXACT, 100_000L);
+        store.createSession(gen0);
+        scheduler.scheduleGeneration(gen0);
+        assertEquals(2, alarmsFor(gen0.id).size());
+
+        // Generation 1 installed and confirmed, then "process death" before the
+        // previously scheduled generation 0 was cancelled.
+        assertTrue(store.transitionStatus(gen0.id,
+                java.util.EnumSet.of(SessionStatus.PREPARING), SessionStatus.ACTIVE, WALL_START));
+        assertTrue(store.extendDeadline(
+                gen0.id, gen0.endsAtWallMs, gen0.endsAtWallMs + 60_000L, 1, WALL_START));
+        assertTrue(store.confirmScheduling(
+                gen0.id, 1, SchedulingMode.EXACT, WALL_START));
+        Session gen1 = session(1, SchedulingMode.EXACT, 100_000L);
+        scheduler.scheduleGeneration(gen1);
+        scheduler.scheduleRecovery(gen1);
+        assertEquals(5, alarmsFor(gen0.id).size());
+        assertEquals(1, store.getSession(gen0.id).alarmGeneration);
+        assertEquals(1, store.getSession(gen0.id).scheduledGeneration);
+
+        // Reconstruct from persisted state only, then terminal cancellation.
+        SessionStore reopened = new SessionStore(context);
+        try {
+            AndroidAlarmScheduler rebuilt = new AndroidAlarmScheduler(
+                    context, reopened,
+                    java.time.Clock.fixed(
+                            java.time.Instant.ofEpochMilli(WALL_START), java.time.ZoneOffset.UTC),
+                    elapsed::get, bootCount::get);
+            rebuilt.cancelAll(gen0.id);
+        } finally {
+            reopened.close();
+        }
+        assertTrue("no generation may survive cancelAll after reconstruction",
+                alarmsFor(gen0.id).isEmpty());
+    }
+
+    @Test
     public void exactModeInstallsPairAtElapsedTrigger() {
         Session session = session(0, SchedulingMode.EXACT, 100_000L);
         SessionScheduler.SchedulingResult result = scheduler.scheduleGeneration(session);

@@ -192,16 +192,15 @@ public final class AndroidAlarmScheduler implements SessionScheduler {
 
     @Override
     public void cancelAll(String sessionId) {
-        Set<Integer> generations = new LinkedHashSet<>();
-        for (int generation : store.alarmGenerationsOf(sessionId)) {
-            if (generation >= 0) {
-                generations.add(generation);
-            }
-        }
-        if (generations.isEmpty()) {
-            generations.add(0);
-        }
-        for (int generation : generations) {
+        // Generations are monotonic from zero, so cancelling the full persisted range
+        // also removes any superseded generation whose cancellation was lost to process
+        // death between confirmScheduling() and cancelGeneration(previous). This runs
+        // only at terminal cancellation, so replacement-first ordering is preserved.
+        Session session = store.getSession(sessionId);
+        int upperGeneration = session == null
+                ? -1
+                : Math.max(session.alarmGeneration, session.scheduledGeneration);
+        for (int generation = 0; generation <= upperGeneration; generation++) {
             cancelGeneration(sessionId, generation);
         }
         alarmOps.cancel(recoveryPendingIntent(sessionId, 0L));
