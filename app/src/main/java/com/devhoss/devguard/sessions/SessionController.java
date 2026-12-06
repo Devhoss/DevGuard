@@ -416,9 +416,10 @@ public final class SessionController {
         if (target == SessionStatus.COMPLETED) {
             store.clearRecoveryPayload(session.id, now());
         }
-        if (target == SessionStatus.COMPLETED || target == SessionStatus.COMPLETED_WITH_CONFLICTS) {
-            scheduler.cancelAll(session.id);
-        }
+        // The attempt has concluded (including RESTORE_FAILED): cancel every alarm so
+        // no automatic retry can fire. RESTORING crashes never reach this line, so the
+        // recovery safeguard stays pending exactly while it is still needed.
+        scheduler.cancelAll(session.id);
         return store.getSession(session.id);
     }
 
@@ -708,7 +709,12 @@ public final class SessionController {
                 || session.schedulingMode == SchedulingMode.INEXACT) {
             return;
         }
-        scheduleAndConfirm(session);
+        int previouslyScheduled = session.scheduledGeneration;
+        boolean confirmed = scheduleAndConfirm(session);
+        if (confirmed && previouslyScheduled >= 0
+                && previouslyScheduled != session.alarmGeneration) {
+            scheduler.cancelGeneration(session.id, previouslyScheduled);
+        }
     }
 
     /** Releases the underlying store. Receivers call this after handling completes. */

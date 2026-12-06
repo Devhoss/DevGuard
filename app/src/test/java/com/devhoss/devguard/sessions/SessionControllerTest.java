@@ -582,6 +582,29 @@ public class SessionControllerTest {
     }
 
     @Test
+    public void exactGrantCancelsPreviouslyScheduledGeneration() {
+        Profile profile = profile("Temp", config(
+                SettingId.WINDOW_ANIMATION_SCALE, 0.5f));
+        Session started = controller.startSession(
+                profile, 15L * 60_000L, SchedulingMode.EXACT_FALLBACK);
+        // Generation 0 is installed and confirmed; a failed extension persists
+        // generation 1 while generation 0 remains the scheduled one.
+        scheduler.inexactInstalled = false;
+        SessionController.ExtendOutcome failed =
+                controller.extendSession(started.id, 15L * 60_000L);
+        assertTrue(failed.extended);
+        assertFalse(failed.schedulingConfirmed);
+        assertEquals(0, store.getSession(started.id).scheduledGeneration);
+
+        scheduler.inexactInstalled = true;
+        controller.handleExactPermissionGranted();
+
+        Session settled = store.getSession(started.id);
+        assertEquals(1, settled.scheduledGeneration);
+        assertTrue(scheduler.cancelGenerationCalls.contains(started.id + "#0"));
+    }
+
+    @Test
     public void extendCancelsPreviouslyScheduledGenerationAfterFailedExtension() {
         Profile profile = profile("Temp", config(
                 SettingId.WINDOW_ANIMATION_SCALE, 0.5f));
