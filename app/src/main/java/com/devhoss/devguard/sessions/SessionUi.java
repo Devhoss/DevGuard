@@ -54,6 +54,21 @@ public final class SessionUi {
         executor = testExecutor;
     }
 
+    private static final String PREFS_FILE = "devguard_state";
+    private static final String KEY_NOTIFICATION_PERMISSION_ASKED =
+            "session_notif_permission_asked";
+
+    /** Whether the contextual notification-permission request already happened. */
+    public static boolean notificationPermissionAsked(Context context) {
+        return context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
+                .getBoolean(KEY_NOTIFICATION_PERMISSION_ASKED, false);
+    }
+
+    public static void markNotificationPermissionAsked(Context context) {
+        context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_NOTIFICATION_PERMISSION_ASKED, true).apply();
+    }
+
     public static void resetExecutorForTesting() {
         ExecutorService previous = executor;
         executor = newSerialExecutor();

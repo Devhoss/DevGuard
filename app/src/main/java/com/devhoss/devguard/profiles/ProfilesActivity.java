@@ -1,17 +1,23 @@
 package com.devhoss.devguard.profiles;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -29,6 +35,13 @@ import com.devhoss.devguard.environment.OperationResult;
 import com.devhoss.devguard.settings.SettingId;
 import com.devhoss.devguard.settings.SettingRegistry;
 import com.devhoss.devguard.settings.SettingValue;
+import com.devhoss.devguard.sessions.SchedulingMode;
+import com.devhoss.devguard.sessions.Session;
+import com.devhoss.devguard.sessions.SessionActivity;
+import com.devhoss.devguard.sessions.SessionConflictException;
+import com.devhoss.devguard.sessions.SessionController;
+import com.devhoss.devguard.sessions.SessionRuntime;
+import com.devhoss.devguard.sessions.SessionUi;
 
 import java.util.List;
 import java.util.Map;
@@ -39,6 +52,9 @@ import java.util.Map;
  */
 public class ProfilesActivity extends Activity {
 
+    private static final int REQUEST_EXACT_ALARM = 1202;
+    private static final int REQUEST_NOTIFICATIONS = 1203;
+
     private ProfileStore store;
     private AndroidSettingGateway gateway;
     private LinearLayout listContainer;
@@ -47,6 +63,17 @@ public class ProfilesActivity extends Activity {
     private TextView countView;
 
     private boolean receiverRegistered;
+    private AlertDialog sessionDialog;
+    private RadioGroup sessionDurationGroup;
+    private RadioGroup sessionSchedulingGroup;
+    private EditText sessionCustomDuration;
+    private TextView sessionExactWarning;
+    private TextView sessionOpenExact;
+    private TextView sessionInexactDisclosure;
+    private TextView sessionDurationError;
+    private TextView sessionStartButton;
+    private boolean sessionStartInFlight;
+    private View sessionDialogContent;
     private final BroadcastReceiver refreshReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
@@ -208,6 +235,13 @@ public class ProfilesActivity extends Activity {
                     @Override
                     public void onClick(View v) {
                         showApplyPreview(profile);
+                    }
+                });
+        row.findViewById(R.id.profile_action_timer).setOnClickListener(
+                new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        showSessionStartDialog(profile);
                     }
                 });
         row.findViewById(R.id.profile_action_edit).setOnClickListener(
@@ -458,5 +492,220 @@ public class ProfilesActivity extends Activity {
                     }
                 })
                 .show();
+    }
+
+    // ------------------------------------------------------------ timed sessions
+
+    private void showSessionStartDialog(Profile profile) {
+        if (!DevSettings.hasPermission(this)) {
+            new AlertDialog.Builder(this, R.style.AppTheme_Dialog)
+                    .setTitle(R.string.setup_required)
+                    .setMessage(R.string.setup_required_body)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.action_setup,
+                            (dialog, which) -> startActivity(
+                                    new Intent(ProfilesActivity.this, SetupActivity.class)))
+                    .show();
+            return;
+        }
+
+        View content = getLayoutInflater().inflate(R.layout.dialog_session_start, null);
+        sessionDialogContent = content;
+        ((TextView) content.findViewById(R.id.session_dialog_profile_name))
+                .setText(profile.name);
+        sessionDurationGroup = content.findViewById(R.id.session_duration_group);
+        sessionSchedulingGroup = content.findViewById(R.id.session_scheduling_group);
+        sessionCustomDuration = content.findViewById(R.id.session_duration_custom_minutes);
+        sessionExactWarning = content.findViewById(R.id.session_exact_warning);
+        sessionOpenExact = content.findViewById(R.id.session_open_exact_settings);
+        sessionInexactDisclosure = content.findViewById(R.id.session_inexact_disclosure);
+        sessionDurationError = content.findViewById(R.id.session_duration_error);
+        sessionStartButton = content.findViewById(R.id.session_start_confirm);
+
+        sessionDurationGroup.setOnCheckedChangeListener((group, checkedId) -> {
+            sessionCustomDuration.setEnabled(checkedId == R.id.session_dur_custom);
+            sessionDurationError.setVisibility(View.GONE);
+            if (checkedId == R.id.session_dur_custom) {
+                sessionCustomDuration.requestFocus();
+            }
+        });
+        sessionSchedulingGroup.setOnCheckedChangeListener((group, checkedId) ->
+                refreshSessionDialogState());
+        sessionOpenExact.setOnClickListener(v -> openExactAlarmSettings());
+        content.findViewById(R.id.session_dialog_cancel).setOnClickListener(v -> {
+            if (sessionDialog != null) {
+                sessionDialog.dismiss();
+            }
+        });
+        sessionStartButton.setOnClickListener(v -> onSessionStartClicked(profile));
+
+        sessionDialog = Ui.dialog(this).setView(content).create();
+        refreshSessionDialogState();
+        sessionDialog.show();
+    }
+
+    private void refreshSessionDialogState() {
+        if (sessionSchedulingGroup == null) {
+            return;
+        }
+        boolean exactChosen =
+                sessionSchedulingGroup.getCheckedRadioButtonId() == R.id.session_sched_exact;
+        boolean exactBlocked = exactChosen && !SessionUi.canScheduleExactAlarms(this);
+        sessionExactWarning.setVisibility(exactBlocked ? View.VISIBLE : View.GONE);
+        sessionOpenExact.setVisibility(exactBlocked ? View.VISIBLE : View.GONE);
+        sessionInexactDisclosure.setVisibility(
+                !exactChosen || exactBlocked ? View.VISIBLE : View.GONE);
+        sessionStartButton.setEnabled(!exactBlocked);
+        sessionStartButton.setAlpha(exactBlocked ? 0.5f : 1f);
+    }
+
+    private void openExactAlarmSettings() {
+        Uri packageUri = Uri.parse("package:" + getPackageName());
+        try {
+            startActivityForResult(
+                    new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, packageUri),
+                    REQUEST_EXACT_ALARM);
+        } catch (ActivityNotFoundException e) {
+            try {
+                startActivityForResult(
+                        new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri),
+                        REQUEST_EXACT_ALARM);
+            } catch (ActivityNotFoundException ignored) {
+                // No settings surface on this device; the exact choice stays blocked.
+            }
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_EXACT_ALARM
+                && sessionDialog != null && sessionDialog.isShowing()) {
+            // Returning from Settings never starts a session by itself; the user
+            // presses Start again with the now-current exact-alarm availability.
+            refreshSessionDialogState();
+        }
+    }
+
+    private void onSessionStartClicked(Profile profile) {
+        if (sessionStartInFlight) {
+            return;
+        }
+        boolean custom =
+                sessionDurationGroup.getCheckedRadioButtonId() == R.id.session_dur_custom;
+        long presetMinutes = 15L;
+        if (!custom) {
+            View checked = sessionDialogContent.findViewById(
+                    sessionDurationGroup.getCheckedRadioButtonId());
+            if (checked != null && checked.getTag() != null) {
+                presetMinutes = Long.parseLong(checked.getTag().toString());
+            }
+        }
+        long durationMs = SessionUi.parseDurationMs(
+                custom, presetMinutes, sessionCustomDuration.getText().toString());
+        if (durationMs < 0) {
+            sessionDurationError.setVisibility(View.VISIBLE);
+            return;
+        }
+        boolean exact =
+                sessionSchedulingGroup.getCheckedRadioButtonId() == R.id.session_sched_exact;
+        SchedulingMode mode = exact ? SchedulingMode.EXACT : SchedulingMode.INEXACT;
+        if (sessionDialog != null) {
+            sessionDialog.dismiss();
+            sessionDialog = null;
+        }
+        startSessionInBackground(profile, durationMs, mode);
+    }
+
+    private void startSessionInBackground(Profile profile, long durationMs, SchedulingMode mode) {
+        sessionStartInFlight = true;
+        SessionUi.executor().execute(() -> {
+            Session started = null;
+            RuntimeException failure = null;
+            SessionController controller = SessionRuntime.controller(this);
+            try {
+                started = controller.startSession(profile, durationMs, mode);
+            } catch (RuntimeException e) {
+                failure = e;
+            } finally {
+                controller.close();
+            }
+            final Session startedSession = started;
+            final RuntimeException error = failure;
+            runOnUiThread(() -> {
+                sessionStartInFlight = false;
+                if (error == null) {
+                    onSessionStarted(startedSession);
+                } else if (error instanceof SessionConflictException) {
+                    showSessionConflictDialog();
+                } else if (error instanceof SessionController.UnknownOriginalValueException) {
+                    showStartFailure(getString(R.string.session_start_unknown_original,
+                            ProfileUi.label(this,
+                                    ((SessionController.UnknownOriginalValueException) error)
+                                            .settingId)));
+                } else if (error instanceof SessionController.SessionDriftException) {
+                    showStartFailure(getString(R.string.session_start_drift));
+                } else if (error instanceof SessionController.SessionSchedulingException) {
+                    showStartFailure(getString(R.string.session_start_scheduling_failed));
+                } else {
+                    showStartFailure(error.getMessage());
+                }
+            });
+        });
+    }
+
+    private void onSessionStarted(Session session) {
+        RefreshCenter.refreshAll(this);
+        reload();
+        Ui.toast(this, getString(R.string.session_started_toast));
+        maybeRequestNotificationPermission();
+        startActivity(new Intent(this, SessionActivity.class));
+    }
+
+    private void showStartFailure(String message) {
+        new AlertDialog.Builder(this, R.style.AppTheme_Dialog)
+                .setTitle(R.string.session_start_failed_title)
+                .setMessage(message)
+                .setPositiveButton(android.R.string.ok, null)
+                .show();
+    }
+
+    private void showSessionConflictDialog() {
+        new AlertDialog.Builder(this, R.style.AppTheme_Dialog)
+                .setTitle(R.string.session_start_conflict_title)
+                .setMessage(R.string.session_start_conflict_body)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.session_open_action,
+                        (dialog, which) -> startActivity(
+                                new Intent(ProfilesActivity.this, SessionActivity.class)))
+                .show();
+    }
+
+    /**
+     * Contextual, once-only notification permission request after the first successful
+     * session start. Denial changes nothing about the session itself.
+     */
+    private void maybeRequestNotificationPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            return;
+        }
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                == PackageManager.PERMISSION_GRANTED) {
+            return;
+        }
+        if (SessionUi.notificationPermissionAsked(this)) {
+            return;
+        }
+        requestPermissions(
+                new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQUEST_NOTIFICATIONS);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(
+            int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQUEST_NOTIFICATIONS) {
+            SessionUi.markNotificationPermissionAsked(this);
+        }
     }
 }
