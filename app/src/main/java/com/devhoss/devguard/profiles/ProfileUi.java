@@ -12,12 +12,12 @@ import com.devhoss.devguard.settings.SettingValue;
 import java.util.Locale;
 
 /** Shared labels, value formatting, and honest outcome wording for profile screens. */
-final class ProfileUi {
+public final class ProfileUi {
 
     private ProfileUi() {
     }
 
-    static String label(Context context, SettingId id) {
+    public static String label(Context context, SettingId id) {
         switch (id) {
             case DEVELOPER_OPTIONS:
                 return context.getString(R.string.dev_options_title);
@@ -36,7 +36,7 @@ final class ProfileUi {
         }
     }
 
-    static String formatValue(Context context, SettingValue value) {
+    public static String formatValue(Context context, SettingValue value) {
         if (value == null) {
             return context.getString(R.string.preview_current_unknown);
         }
@@ -59,7 +59,7 @@ final class ProfileUi {
         return Float.toString(scale) + "\u00D7";
     }
 
-    static String reasonText(Context context, OperationResult.Reason reason) {
+    public static String reasonText(Context context, OperationResult.Reason reason) {
         switch (reason) {
             case UNSUPPORTED_PLATFORM:
                 return context.getString(R.string.reason_unsupported_platform);

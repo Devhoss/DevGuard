@@ -715,6 +715,11 @@ public final class SessionController {
         store.close();
     }
 
+    /** Read-through accessor for presentation/notification code; null when absent/malformed. */
+    public Session sessionOf(String sessionId) {
+        return store.getSession(sessionId);
+    }
+
     // ------------------------------------------------------------------ internals
 
     private Session runApplyPhase(Session session) {

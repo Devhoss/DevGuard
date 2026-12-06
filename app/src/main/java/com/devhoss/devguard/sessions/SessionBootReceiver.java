@@ -3,6 +3,9 @@ package com.devhoss.devguard.sessions;
 import android.content.Context;
 import android.content.Intent;
 
+import com.devhoss.devguard.RefreshCenter;
+import com.devhoss.devguard.profiles.SessionStore;
+
 /**
  * Boot / package-replaced recovery and exact-alarm grant handling. The session
  * database is credential-protected storage: delivery begins after first unlock
@@ -28,11 +31,29 @@ public final class SessionBootReceiver extends BaseSessionReceiver {
         try {
             if (bootLike) {
                 controller.rescheduleAfterBoot();
+                notifyIfConcluded(context);
             } else {
                 controller.handleExactPermissionGranted();
             }
         } finally {
             controller.close();
+        }
+    }
+
+    /** After boot rescheduling, an overdue session may have been restored: tell the user. */
+    private void notifyIfConcluded(Context context) {
+        SessionStore store = new SessionStore(context);
+        try {
+            String blockingId = store.findBlockingSessionId();
+            if (blockingId == null) {
+                return;
+            }
+            Session session = store.getSession(blockingId);
+            if (session != null && SessionNotifications.maybeNotify(context, session)) {
+                RefreshCenter.refreshAll(context);
+            }
+        } finally {
+            store.close();
         }
     }
 }
