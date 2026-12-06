@@ -2,11 +2,13 @@ package com.devhoss.devguard.sessions;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.content.Context;
+import android.database.sqlite.SQLiteDatabase;
 
 import com.devhoss.devguard.environment.EnvironmentConfig;
 import com.devhoss.devguard.profiles.SessionStore;
@@ -225,6 +227,42 @@ public class AndroidAlarmSchedulerTest {
             reopened.close();
         }
         assertTrue("no generation may survive cancelAll after reconstruction",
+                alarmsFor(gen0.id).isEmpty());
+    }
+
+    @Test
+    public void cancelAllWorksWhenSessionRowFailsDecoding() {
+        Session gen0 = session(0, SchedulingMode.EXACT, 100_000L);
+        store.createSession(gen0);
+        scheduler.scheduleGeneration(gen0);
+        assertTrue(store.transitionStatus(gen0.id,
+                java.util.EnumSet.of(SessionStatus.PREPARING),
+                SessionStatus.ACTIVE, WALL_START));
+        assertTrue(store.extendDeadline(
+                gen0.id, gen0.endsAtWallMs, gen0.endsAtWallMs + 60_000L, 1, WALL_START));
+        assertTrue(store.confirmScheduling(
+                gen0.id, 1, SchedulingMode.EXACT, WALL_START));
+        Session gen1 = session(1, SchedulingMode.EXACT, 100_000L);
+        scheduler.scheduleGeneration(gen1);
+        scheduler.scheduleRecovery(gen1);
+        assertEquals(5, alarmsFor(gen0.id).size());
+
+        // Corrupt status so full-row decoding fails while the raw generation
+        // columns stay readable.
+        SQLiteDatabase raw = SQLiteDatabase.openDatabase(
+                context.getDatabasePath("devguard.db").getAbsolutePath(),
+                null, SQLiteDatabase.OPEN_READWRITE);
+        try {
+            raw.execSQL("UPDATE sessions SET status = 'CORRUPT' WHERE id = ?",
+                    new Object[]{gen0.id});
+        } finally {
+            raw.close();
+        }
+        assertNull(store.getSession(gen0.id));
+
+        scheduler.cancelAll(gen0.id);
+
+        assertTrue("cancelAll must remove every generation even for malformed rows",
                 alarmsFor(gen0.id).isEmpty());
     }
 

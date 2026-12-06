@@ -194,12 +194,14 @@ public final class AndroidAlarmScheduler implements SessionScheduler {
     public void cancelAll(String sessionId) {
         // Generations are monotonic from zero, so cancelling the full persisted range
         // also removes any superseded generation whose cancellation was lost to process
-        // death between confirmScheduling() and cancelGeneration(previous). This runs
-        // only at terminal cancellation, so replacement-first ordering is preserved.
-        Session session = store.getSession(sessionId);
-        int upperGeneration = session == null
-                ? -1
-                : Math.max(session.alarmGeneration, session.scheduledGeneration);
+        // death between confirmScheduling() and cancelGeneration(previous). The range
+        // comes from the raw generation columns, so it also works when the session row
+        // itself fails decoding. This runs only at terminal cancellation, so
+        // replacement-first ordering is preserved.
+        int upperGeneration = -1;
+        for (int generation : store.alarmGenerationsOf(sessionId)) {
+            upperGeneration = Math.max(upperGeneration, generation);
+        }
         for (int generation = 0; generation <= upperGeneration; generation++) {
             cancelGeneration(sessionId, generation);
         }
