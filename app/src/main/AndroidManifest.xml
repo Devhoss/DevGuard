@@ -3,6 +3,8 @@
 
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:allowBackup="false"
@@ -90,5 +92,25 @@
         <receiver
             android:name=".WidgetActionReceiver"
             android:exported="false" />
+
+        <receiver
+            android:name=".sessions.SessionAlarmReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.devhoss.devguard.action.SESSION_EXPIRY_EXACT" />
+                <action android:name="com.devhoss.devguard.action.SESSION_EXPIRY_INEXACT" />
+                <action android:name="com.devhoss.devguard.action.SESSION_RECOVERY" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".sessions.SessionBootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

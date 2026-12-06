@@ -416,9 +416,10 @@ public final class SessionController {
         if (target == SessionStatus.COMPLETED) {
             store.clearRecoveryPayload(session.id, now());
         }
-        if (target == SessionStatus.COMPLETED || target == SessionStatus.COMPLETED_WITH_CONFLICTS) {
-            scheduler.cancelAll(session.id);
-        }
+        // The attempt has concluded (including RESTORE_FAILED): cancel every alarm so
+        // no automatic retry can fire. RESTORING crashes never reach this line, so the
+        // recovery safeguard stays pending exactly while it is still needed.
+        scheduler.cancelAll(session.id);
         return store.getSession(session.id);
     }
 
@@ -609,13 +610,109 @@ public final class SessionController {
             return new ExtendOutcome(false, false, session.schedulingMode);
         }
         Session updated = store.getSession(sessionId);
+        // scheduleAndConfirm sweeps every older generation once this one confirms.
         boolean confirmed = scheduleAndConfirm(updated);
-        if (confirmed) {
-            scheduler.cancelGeneration(sessionId, oldGeneration);
-        }
         Session settled = store.getSession(sessionId);
         return new ExtendOutcome(
                 true, confirmed, settled == null ? session.schedulingMode : settled.schedulingMode);
+    }
+
+    /**
+     * Entry point for alarm deliveries (expiry pair and recovery safeguard). The
+     * database is authoritative: a stale generation or deadline token repairs
+     * scheduling from persisted state instead of restoring early, and a
+     * current-generation delivery before the deadline re-arms rather than restores.
+     */
+    public void handleAlarmDelivery(
+            String sessionId, int generation, long tokenEndsAtWallMs, boolean recoveryAlarm) {
+        Session session = store.getSession(sessionId);
+        if (session == null) {
+            return;
+        }
+        if (recoveryAlarm) {
+            if (session.status == SessionStatus.RESTORING) {
+                restoreSession(sessionId);
+            }
+            return;
+        }
+        boolean stale = generation != session.alarmGeneration || tokenEndsAtWallMs != session.endsAtWallMs;
+        if (stale) {
+            repairSchedulingIfActive(session);
+            return;
+        }
+        if (remainingMs(session) > 0) {
+            if (session.status == SessionStatus.ACTIVE
+                    || session.status == SessionStatus.ACTIVE_PARTIAL) {
+                repairScheduling(session);
+            }
+            return;
+        }
+        if (session.status == SessionStatus.ACTIVE
+                || session.status == SessionStatus.ACTIVE_PARTIAL
+                || session.status == SessionStatus.RESTORING) {
+            restoreSession(sessionId);
+        } else {
+            reconcileOnLaunch();
+        }
+    }
+
+    private void repairSchedulingIfActive(Session session) {
+        if (session.status == SessionStatus.ACTIVE
+                || session.status == SessionStatus.ACTIVE_PARTIAL) {
+            repairScheduling(session);
+        } else {
+            reconcileOnLaunch();
+        }
+    }
+
+    /**
+     * Boot / package-replaced recovery: reconcile first (expired sessions restore,
+     * interrupted ones resume), then reinstall alarms for whatever remains active —
+     * persisted generations alone do not prove alarms survived the reboot.
+     */
+    public void rescheduleAfterBoot() {
+        reconcileOnLaunch();
+        String blockingId = store.findBlockingSessionId();
+        if (blockingId == null) {
+            return;
+        }
+        Session session = store.getSession(blockingId);
+        if (session == null) {
+            return;
+        }
+        if (session.status == SessionStatus.ACTIVE
+                || session.status == SessionStatus.ACTIVE_PARTIAL) {
+            scheduleAndConfirm(session);
+            if (remainingMs(session) <= 0) {
+                restoreSession(session.id);
+            }
+        }
+    }
+
+    /**
+     * Exact-alarm permission-granted broadcast handling: re-checks by attempting to
+     * install exact alarms for the active session. Explicit INEXACT consent is
+     * preserved; nothing is upgraded on assumption.
+     */
+    public void handleExactPermissionGranted() {
+        String blockingId = store.findBlockingSessionId();
+        if (blockingId == null) {
+            return;
+        }
+        Session session = store.getSession(blockingId);
+        if (session == null
+                || (session.status != SessionStatus.ACTIVE
+                        && session.status != SessionStatus.ACTIVE_PARTIAL)
+                || session.schedulingMode == SchedulingMode.INEXACT) {
+            return;
+        }
+        // scheduleAndConfirm sweeps every older generation once this one confirms.
+        scheduleAndConfirm(session);
+    }
+
+    /** Releases the underlying store. Receivers call this after handling completes. */
+    public void close() {
+        store.close();
     }
 
     // ------------------------------------------------------------------ internals
@@ -812,7 +909,23 @@ public final class SessionController {
                 : (session.schedulingMode == SchedulingMode.EXACT
                         ? SchedulingMode.EXACT_FALLBACK
                         : SchedulingMode.INEXACT);
-        return store.confirmScheduling(session.id, session.alarmGeneration, mode, now());
+        boolean confirmed = store.confirmScheduling(
+                session.id, session.alarmGeneration, mode, now());
+        if (!confirmed) {
+            // Generation was superseded (or the row changed) after installation:
+            // cancel the just-installed alarms so no untracked generation leaks.
+            scheduler.cancelGeneration(session.id, session.alarmGeneration);
+            return false;
+        }
+        // Replacement confirmed: every older generation is now obsolete. Sweep them
+        // all so orphans from crashes between earlier confirmations and their
+        // cancellations cannot survive. Failures never reach here, the current
+        // generation is never cancelled, and cancelling a never-installed
+        // PendingIntent is a harmless no-op.
+        for (int generation = 0; generation < session.alarmGeneration; generation++) {
+            scheduler.cancelGeneration(session.id, generation);
+        }
+        return true;
     }
 
     private void repairScheduling(Session session) {

@@ -127,9 +127,15 @@ public class SessionControllerTest {
         final List<String> cancelAllCalls = new ArrayList<>();
         boolean inexactInstalled = true;
         boolean exactInstalled = true;
+        Runnable onNextSchedule;
 
         @Override
         public SchedulingResult scheduleGeneration(Session session) {
+            if (onNextSchedule != null) {
+                Runnable hook = onNextSchedule;
+                onNextSchedule = null;
+                hook.run();
+            }
             generationCalls.add(session);
             return new SchedulingResult(inexactInstalled, exactInstalled);
         }
@@ -573,6 +579,107 @@ public class SessionControllerTest {
         assertEquals(1, extended.scheduledGeneration);
         assertEquals(2, scheduler.generationCalls.size());
         assertTrue(scheduler.cancelGenerationCalls.contains(started.id + "#0"));
+    }
+
+    @Test
+    public void exactGrantCancelsPreviouslyScheduledGeneration() {
+        Profile profile = profile("Temp", config(
+                SettingId.WINDOW_ANIMATION_SCALE, 0.5f));
+        Session started = controller.startSession(
+                profile, 15L * 60_000L, SchedulingMode.EXACT_FALLBACK);
+        // Generation 0 is installed and confirmed; a failed extension persists
+        // generation 1 while generation 0 remains the scheduled one.
+        scheduler.inexactInstalled = false;
+        SessionController.ExtendOutcome failed =
+                controller.extendSession(started.id, 15L * 60_000L);
+        assertTrue(failed.extended);
+        assertFalse(failed.schedulingConfirmed);
+        assertEquals(0, store.getSession(started.id).scheduledGeneration);
+
+        scheduler.inexactInstalled = true;
+        controller.handleExactPermissionGranted();
+
+        Session settled = store.getSession(started.id);
+        assertEquals(1, settled.scheduledGeneration);
+        assertTrue(scheduler.cancelGenerationCalls.contains(started.id + "#0"));
+    }
+
+    @Test
+    public void successfulReplacementSweepsAllOlderGenerationsAfterConfirmation() {
+        Profile profile = profile("Temp", config(
+                SettingId.WINDOW_ANIMATION_SCALE, 0.5f));
+        Session started = controller.startSession(
+                profile, 15L * 60_000L, SchedulingMode.EXACT);
+        assertEquals(0, store.getSession(started.id).scheduledGeneration);
+
+        // Simulate a lost cancellation: generation 1 confirmed at the store level
+        // (as after process death between confirmation and previous-generation
+        // cancel), leaving generation 0 orphaned and never cancelled.
+        Session current = store.getSession(started.id);
+        assertTrue(store.extendDeadline(started.id, current.endsAtWallMs,
+                current.endsAtWallMs + 60_000L, 1, clock.millis));
+        assertTrue(store.confirmScheduling(
+                started.id, 1, SchedulingMode.EXACT, clock.millis));
+        scheduler.scheduleGeneration(store.getSession(started.id));
+        assertFalse(scheduler.cancelGenerationCalls.contains(started.id + "#0"));
+
+        SessionController.ExtendOutcome outcome =
+                controller.extendSession(started.id, 15L * 60_000L);
+
+        assertTrue(outcome.schedulingConfirmed);
+        assertEquals(2, store.getSession(started.id).scheduledGeneration);
+        assertTrue(scheduler.cancelGenerationCalls.contains(started.id + "#0"));
+        assertTrue(scheduler.cancelGenerationCalls.contains(started.id + "#1"));
+        assertFalse(scheduler.cancelGenerationCalls.contains(started.id + "#2"));
+    }
+
+    @Test
+    public void extendCancelsPreviouslyScheduledGenerationAfterFailedExtension() {
+        Profile profile = profile("Temp", config(
+                SettingId.WINDOW_ANIMATION_SCALE, 0.5f));
+        Session started = controller.startSession(
+                profile, 15L * 60_000L, SchedulingMode.EXACT);
+        assertEquals(0, store.getSession(started.id).scheduledGeneration);
+
+        scheduler.inexactInstalled = false;
+        SessionController.ExtendOutcome failed =
+                controller.extendSession(started.id, 15L * 60_000L);
+        assertTrue(failed.extended);
+        assertFalse(failed.schedulingConfirmed);
+        // Generation 0 alarms must survive the failed replacement attempt.
+        assertFalse(scheduler.cancelGenerationCalls.contains(started.id + "#0"));
+        assertEquals(0, store.getSession(started.id).scheduledGeneration);
+
+        scheduler.inexactInstalled = true;
+        SessionController.ExtendOutcome confirmed =
+                controller.extendSession(started.id, 15L * 60_000L);
+        assertTrue(confirmed.schedulingConfirmed);
+        Session settled = store.getSession(started.id);
+        assertEquals(2, settled.alarmGeneration);
+        assertEquals(2, settled.scheduledGeneration);
+        // The previously *scheduled* generation (0), not the failed attempt (1), is cancelled.
+        assertTrue(scheduler.cancelGenerationCalls.contains(started.id + "#0"));
+    }
+
+    @Test
+    public void confirmFailureCancelsJustInstalledGeneration() {
+        Profile profile = profile("Temp", config(
+                SettingId.WINDOW_ANIMATION_SCALE, 0.5f));
+        Session started = controller.startSession(
+                profile, 15L * 60_000L, SchedulingMode.EXACT);
+        scheduler.onNextSchedule = () -> {
+            Session current = store.getSession(started.id);
+            assertTrue(store.extendDeadline(
+                    started.id, current.endsAtWallMs,
+                    current.endsAtWallMs + 60_000L, 2, clock.millis));
+        };
+
+        SessionController.ExtendOutcome outcome =
+                controller.extendSession(started.id, 15L * 60_000L);
+
+        assertTrue(outcome.extended);
+        assertFalse(outcome.schedulingConfirmed);
+        assertTrue(scheduler.cancelGenerationCalls.contains(started.id + "#1"));
     }
 
     @Test

@@ -453,6 +453,8 @@ public final class ProfileStore implements AutoCloseable {
 
         ProfileDbHelper(Context context) {
             super(context, DATABASE_NAME, null, DATABASE_VERSION);
+            // WAL lets UI reads proceed while a receiver thread writes session state.
+            setWriteAheadLoggingEnabled(true);
         }
 
         @Override
