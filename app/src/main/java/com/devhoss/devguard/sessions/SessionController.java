@@ -602,6 +602,7 @@ public final class SessionController {
             return new ExtendOutcome(false, false, session == null ? SchedulingMode.EXACT : session.schedulingMode);
         }
         int oldGeneration = session.alarmGeneration;
+        int previouslyScheduled = session.scheduledGeneration;
         long newEnds = session.endsAtWallMs + addMs;
         boolean extended = store.extendDeadline(
                 sessionId, session.endsAtWallMs, newEnds, oldGeneration + 1, now());
@@ -610,12 +611,109 @@ public final class SessionController {
         }
         Session updated = store.getSession(sessionId);
         boolean confirmed = scheduleAndConfirm(updated);
-        if (confirmed) {
-            scheduler.cancelGeneration(sessionId, oldGeneration);
+        if (confirmed && previouslyScheduled >= 0 && previouslyScheduled != oldGeneration + 1) {
+            scheduler.cancelGeneration(sessionId, previouslyScheduled);
         }
         Session settled = store.getSession(sessionId);
         return new ExtendOutcome(
                 true, confirmed, settled == null ? session.schedulingMode : settled.schedulingMode);
+    }
+
+    /**
+     * Entry point for alarm deliveries (expiry pair and recovery safeguard). The
+     * database is authoritative: a stale generation or deadline token repairs
+     * scheduling from persisted state instead of restoring early, and a
+     * current-generation delivery before the deadline re-arms rather than restores.
+     */
+    public void handleAlarmDelivery(
+            String sessionId, int generation, long tokenEndsAtWallMs, boolean recoveryAlarm) {
+        Session session = store.getSession(sessionId);
+        if (session == null) {
+            return;
+        }
+        if (recoveryAlarm) {
+            if (session.status == SessionStatus.RESTORING) {
+                restoreSession(sessionId);
+            }
+            return;
+        }
+        boolean stale = generation != session.alarmGeneration || tokenEndsAtWallMs != session.endsAtWallMs;
+        if (stale) {
+            repairSchedulingIfActive(session);
+            return;
+        }
+        if (remainingMs(session) > 0) {
+            if (session.status == SessionStatus.ACTIVE
+                    || session.status == SessionStatus.ACTIVE_PARTIAL) {
+                repairScheduling(session);
+            }
+            return;
+        }
+        if (session.status == SessionStatus.ACTIVE
+                || session.status == SessionStatus.ACTIVE_PARTIAL
+                || session.status == SessionStatus.RESTORING) {
+            restoreSession(sessionId);
+        } else {
+            reconcileOnLaunch();
+        }
+    }
+
+    private void repairSchedulingIfActive(Session session) {
+        if (session.status == SessionStatus.ACTIVE
+                || session.status == SessionStatus.ACTIVE_PARTIAL) {
+            repairScheduling(session);
+        } else {
+            reconcileOnLaunch();
+        }
+    }
+
+    /**
+     * Boot / package-replaced recovery: reconcile first (expired sessions restore,
+     * interrupted ones resume), then reinstall alarms for whatever remains active —
+     * persisted generations alone do not prove alarms survived the reboot.
+     */
+    public void rescheduleAfterBoot() {
+        reconcileOnLaunch();
+        String blockingId = store.findBlockingSessionId();
+        if (blockingId == null) {
+            return;
+        }
+        Session session = store.getSession(blockingId);
+        if (session == null) {
+            return;
+        }
+        if (session.status == SessionStatus.ACTIVE
+                || session.status == SessionStatus.ACTIVE_PARTIAL) {
+            scheduleAndConfirm(session);
+            if (remainingMs(session) <= 0) {
+                restoreSession(session.id);
+            }
+        }
+    }
+
+    /**
+     * Exact-alarm permission-granted broadcast handling: re-checks by attempting to
+     * install exact alarms for the active session. Explicit INEXACT consent is
+     * preserved; nothing is upgraded on assumption.
+     */
+    public void handleExactPermissionGranted() {
+        String blockingId = store.findBlockingSessionId();
+        if (blockingId == null) {
+            return;
+        }
+        Session session = store.getSession(blockingId);
+        if (session == null
+                || (session.status != SessionStatus.ACTIVE
+                        && session.status != SessionStatus.ACTIVE_PARTIAL)
+                || session.schedulingMode == SchedulingMode.INEXACT) {
+            return;
+        }
+        scheduleAndConfirm(session);
+    }
+
+    /** Releases the underlying store. Receivers call this after handling completes. */
+    public void close() {
+        store.close();
     }
 
     // ------------------------------------------------------------------ internals
@@ -812,7 +910,14 @@ public final class SessionController {
                 : (session.schedulingMode == SchedulingMode.EXACT
                         ? SchedulingMode.EXACT_FALLBACK
                         : SchedulingMode.INEXACT);
-        return store.confirmScheduling(session.id, session.alarmGeneration, mode, now());
+        boolean confirmed = store.confirmScheduling(
+                session.id, session.alarmGeneration, mode, now());
+        if (!confirmed) {
+            // Generation was superseded (or the row changed) after installation:
+            // cancel the just-installed alarms so no untracked generation leaks.
+            scheduler.cancelGeneration(session.id, session.alarmGeneration);
+        }
+        return confirmed;
     }
 
     private void repairScheduling(Session session) {

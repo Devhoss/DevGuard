@@ -251,6 +251,31 @@ public final class SessionStore implements AutoCloseable {
     }
 
     /**
+     * Raw alarm generations persisted for a session ({alarmGeneration, scheduledGeneration}),
+     * or {-1, -1} when no such row exists. Works even for malformed rows so cancellation
+     * can always name every generation that may have been installed.
+     */
+    public synchronized int[] alarmGenerationsOf(String sessionId) {
+        SQLiteDatabase db = helper.getReadableDatabase();
+        Cursor cursor = db.query(
+                TABLE_SESSIONS,
+                new String[]{"alarm_generation", "scheduled_generation"},
+                "id = ?",
+                new String[]{sessionId},
+                null,
+                null,
+                null);
+        try {
+            if (!cursor.moveToFirst()) {
+                return new int[]{-1, -1};
+            }
+            return new int[]{cursor.getInt(0), cursor.getInt(1)};
+        } finally {
+            cursor.close();
+        }
+    }
+
+    /**
      * Records which alarm generation was actually installed and in which mode, guarded
      * on the generation still being current. Returns false when superseded.
      */
