@@ -220,8 +220,8 @@
     <string name="session_start_title">Start timed session</string>
     <string name="session_duration_label">Duration</string>
     <string name="session_duration_custom">Custom (minutes)</string>
-    <string name="session_duration_custom_hint">Minutes (1-1440)</string>
-    <string name="session_duration_invalid">Enter a whole number of minutes between 1 and 1440.</string>
+    <string name="session_duration_custom_hint">Minutes (1-720)</string>
+    <string name="session_duration_invalid">Enter a whole number of minutes between 1 and 720.</string>
     <string name="session_scheduling_label">Scheduling</string>
     <string name="session_scheduling_exact">Exact timing</string>
     <string name="session_scheduling_inexact">Inexact timing</string>
@@ -268,7 +268,7 @@
     <string name="session_conflict_restore_original">Restore original</string>
     <string name="session_conflict_explain">These settings changed while the session was running. Your changes are preserved — choose per setting, or discard recovery for the whole session.</string>
     <string name="session_detail_restore_failed">Restoration did not finish. Retry when ready, or discard recovery. Nothing retries automatically.</string>
-    <string name="session_detail_restoring">Restoration is in progress. If it stalls, retry from here.</string>
+    <string name="session_detail_restoring">Restoration is in progress. This screen updates automatically — no action is needed while it runs.</string>
     <string name="session_detail_conflicts">The session ended, but some settings were changed outside the session and kept. Resolve each one to finish.</string>
     <string name="session_detail_interrupted">The session was interrupted. Review the settings below to finish.</string>
     <string name="session_detail_no_conflicts_listed">This session still blocks new sessions, but no individual setting is listed. Discard recovery to clear it.</string>
@@ -292,4 +292,16 @@
     <string name="session_restored_toast">Session ended — previous settings restored.</string>
     <string name="session_malformed_detail">This session record is damaged and cannot be read. Discard recovery to clear it.</string>
     <string name="session_conflict_detail">Session wanted %1$s, now %2$s.</string>
+    <string name="session_mode_exact_revoked">Exact timing unavailable — restoration uses the inexact backup and may be delayed</string>
+    <string name="session_restore_confirm_title">Restore original value?</string>
+    <string name="session_restore_confirm_body">%1$s\nCurrent: %2$s\nOriginal: %3$s\n\nThe original value will replace the current value.</string>
+    <string name="session_op_failed">This operation could not be run. Try again.</string>
+    <string name="session_notif_rationale_title">Session alerts</string>
+    <string name="session_notif_rationale_body">DevGuard can notify you when a timed session finishes or needs review. Session timers work whether or not alerts are on.</string>
+    <string name="session_notif_enable">Enable session alerts</string>
+    <string name="session_notif_not_now">Not now</string>
+    <string name="session_dashboard_remaining">%1$s · %2$s left</string>
+    <string name="session_dashboard_active_partial">%1$s (partly applied) · %2$s left</string>
+    <string name="session_profiles_blocked_active">A timed session is running. End it before starting another.</string>
+    <string name="session_profiles_blocked_review">A session needs review before a new one can start.</string>
 </resources>

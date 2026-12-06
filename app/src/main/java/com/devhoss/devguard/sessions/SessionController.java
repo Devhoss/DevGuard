@@ -17,6 +17,7 @@ import org.json.JSONObject;
 
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -720,6 +721,155 @@ public final class SessionController {
         return store.getSession(sessionId);
     }
 
+    /** Id of the single blocking session, or null when no obligation blocks. */
+    public String blockingSessionId() {
+        return store.findBlockingSessionId();
+    }
+
+    /**
+     * One unresolved setting-level recovery decision for a session. Returned only for
+     * entries that still need user action; `resolved` is therefore false for every
+     * returned entry (resolved history stays in the journal, not in this listing).
+     */
+    public static final class RecoveryEntry {
+        public final String sessionId;
+        public final SettingId settingId;
+        public final WriteOperation operation;
+        public final String operationId;
+        /** Captured pre-session value; null when it was unknown (restore-original unavailable). */
+        public final SettingValue original;
+        /** Value the session applied or wanted (display only; never trusted for writes). */
+        public final SettingValue intended;
+        /** Live value observed while building this listing. */
+        public final SettingValue observed;
+        public final boolean resolved;
+        public final boolean acceptAllowed;
+        public final boolean restoreAllowed;
+
+        RecoveryEntry(String sessionId, SettingId settingId, WriteOperation operation,
+                      String operationId, SettingValue original, SettingValue intended,
+                      SettingValue observed, boolean resolved,
+                      boolean acceptAllowed, boolean restoreAllowed) {
+            this.sessionId = sessionId;
+            this.settingId = settingId;
+            this.operation = operation;
+            this.operationId = operationId;
+            this.original = original;
+            this.intended = intended;
+            this.observed = observed;
+            this.resolved = resolved;
+            this.acceptAllowed = acceptAllowed;
+            this.restoreAllowed = restoreAllowed;
+        }
+    }
+
+    /**
+     * Every unresolved recovery decision for a session, from the authoritative journal
+     * latest-event semantics plus the restore attempt's persisted result entries
+     * (CONFLICT/AMBIGUOUS carry no journal write of their own). Deduplicated to the
+     * newest attempt per (operation, setting); entries whose latest event is resolved
+     * are omitted. Presentation code formats these; it does not reinterpret them.
+     */
+    public List<RecoveryEntry> recoveryEntries(String sessionId) {
+        Session session = store.getSession(sessionId);
+        if (session == null) {
+            return new ArrayList<>();
+        }
+        Map<String, SessionWrite> newestJournal = new LinkedHashMap<>();
+        for (SessionWrite write : store.listWrites(sessionId)) {
+            Boolean latest = store.latestEventResolved(
+                    sessionId, write.operation, write.operationId, write.settingId);
+            boolean unresolved = latest == null
+                    ? write.phase == WritePhase.INTENT
+                            || write.phase == WritePhase.FAILED_UNVERIFIED
+                            || write.phase == WritePhase.GUARD_SKIPPED
+                    : !latest;
+            if (!unresolved) {
+                continue;
+            }
+            String key = write.operation.name() + "/" + write.operationId + "/"
+                    + write.settingId.name();
+            SessionWrite existing = newestJournal.get(key);
+            if (existing == null || write.updatedAt > existing.updatedAt) {
+                newestJournal.put(key, write);
+            }
+        }
+        Map<String, RecoveryEntry> byKey = new LinkedHashMap<>();
+        for (SessionWrite write : newestJournal.values()) {
+            SettingValue original = session.recovery == null
+                    ? null
+                    : session.recovery.value(write.settingId);
+            String key = write.operation.name() + "/" + write.operationId + "/"
+                    + write.settingId.name();
+            byKey.put(key, new RecoveryEntry(sessionId, write.settingId, write.operation,
+                    write.operationId, original, write.intended, readLive(write.settingId),
+                    false, true, original != null));
+        }
+        if (session.resultJson != null) {
+            try {
+                JSONArray entries = new JSONObject(session.resultJson).optJSONArray("entries");
+                if (entries != null) {
+                    for (int i = 0; i < entries.length(); i++) {
+                        JSONObject item = entries.optJSONObject(i);
+                        if (item == null) {
+                            continue;
+                        }
+                        String outcome = item.optString("outcome");
+                        if (!"CONFLICT".equals(outcome) && !"AMBIGUOUS".equals(outcome)) {
+                            continue;
+                        }
+                        SettingId settingId =
+                                SettingId.fromStableId(item.optString("setting"));
+                        if (settingId == null || item.isNull("operationId")) {
+                            continue;
+                        }
+                        String operationId = item.optString("operationId", null);
+                        if (operationId == null) {
+                            continue;
+                        }
+                        String key = WriteOperation.APPLY.name() + "/" + operationId + "/"
+                                + settingId.name();
+                        if (byKey.containsKey(key)) {
+                            continue;
+                        }
+                        Boolean latest = store.latestEventResolved(
+                                sessionId, WriteOperation.APPLY, operationId, settingId);
+                        if (Boolean.TRUE.equals(latest)) {
+                            continue;
+                        }
+                        SettingValue original = decodeJsonValue(item, "before", settingId);
+                        if (original == null && session.recovery != null) {
+                            original = session.recovery.value(settingId);
+                        }
+                        byKey.put(key, new RecoveryEntry(sessionId, settingId,
+                                WriteOperation.APPLY, operationId, original,
+                                decodeJsonValue(item, "appliedAfter", settingId),
+                                readLive(settingId), false, true, original != null));
+                    }
+                }
+            } catch (JSONException ignored) {
+                // Corrupt result JSON: journal entries above remain authoritative.
+            }
+        }
+        List<RecoveryEntry> result = new ArrayList<>(byKey.values());
+        result.sort(Comparator.comparingInt(entry -> entry.settingId.ordinal()));
+        return result;
+    }
+
+    private static SettingValue decodeJsonValue(JSONObject item, String key, SettingId settingId) {
+        if (!item.has(key) || item.isNull(key)) {
+            return null;
+        }
+        try {
+            if (settingId.type() == SettingValue.Kind.BOOLEAN) {
+                return SettingValue.ofBoolean(item.getBoolean(key));
+            }
+            return SettingValue.ofFloat((float) item.getDouble(key));
+        } catch (JSONException e) {
+            return null;
+        }
+    }
+
     // ------------------------------------------------------------------ internals
 
     private Session runApplyPhase(Session session) {
@@ -1219,7 +1369,13 @@ public final class SessionController {
         return expected.matches(live, SettingValue.MATCH_TOLERANCE);
     }
 
-    private long remainingMs(Session session) {
+    /**
+     * Remaining time under the one shared clock model: same-boot sessions measure
+     * against the elapsed-realtime anchor (wall-clock immune), cross-boot sessions
+     * against the wall deadline. May return negative once expired. Presentation code
+     * must use this instead of re-deriving the formula.
+     */
+    public long remainingMs(Session session) {
         if (bootCount.getAsLong() == session.bootCount) {
             long endsElapsed = session.startedElapsedMs
                     + (session.endsAtWallMs - session.startedAtWallMs);

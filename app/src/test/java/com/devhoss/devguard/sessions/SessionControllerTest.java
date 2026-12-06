@@ -634,6 +634,61 @@ public class SessionControllerTest {
     }
 
     @Test
+    public void remainingMsSameBootUsesElapsedAnchorIgnoringWallChanges() {
+        Profile profile = profile("Temp", config(
+                SettingId.WINDOW_ANIMATION_SCALE, 0.5f));
+        Session started = controller.startSession(
+                profile, 600_000L, SchedulingMode.EXACT);
+        elapsed.addAndGet(100_000L);
+        clock.millis -= 400_000L;
+        assertEquals(500_000L, controller.remainingMs(store.getSession(started.id)));
+    }
+
+    @Test
+    public void remainingMsCrossBootUsesWallDeadline() {
+        Profile profile = profile("Temp", config(
+                SettingId.WINDOW_ANIMATION_SCALE, 0.5f));
+        Session started = controller.startSession(
+                profile, 600_000L, SchedulingMode.EXACT);
+        bootCount.set(8L);
+        clock.millis += 300_000L;
+        assertEquals(300_000L, controller.remainingMs(store.getSession(started.id)));
+    }
+
+    @Test
+    public void recoveryEntriesListConflictWithOriginalAndAllowedActions() {
+        Profile profile = profile("Temp", config(
+                SettingId.DEVELOPER_OPTIONS, true,
+                SettingId.WINDOW_ANIMATION_SCALE, 0.5f));
+        Session started = controller.startSession(
+                profile, 15L * 60_000L, SchedulingMode.EXACT);
+        gateway.values.put(SettingId.WINDOW_ANIMATION_SCALE, SettingValue.ofFloat(0.9f));
+        Session restored = controller.restoreSession(started.id);
+        assertEquals(SessionStatus.COMPLETED_WITH_CONFLICTS, restored.status);
+
+        List<SessionController.RecoveryEntry> entries =
+                controller.recoveryEntries(started.id);
+        assertEquals(1, entries.size());
+        SessionController.RecoveryEntry entry = entries.get(0);
+        assertEquals(SettingId.WINDOW_ANIMATION_SCALE, entry.settingId);
+        assertEquals(WriteOperation.APPLY, entry.operation);
+        assertEquals(0.9f, entry.observed.asFloat(), 0.0f);
+        assertEquals(0.5f, entry.intended.asFloat(), 0.0f);
+        assertEquals(1.0f, entry.original.asFloat(), 0.0f);
+        assertFalse(entry.resolved);
+        assertTrue(entry.acceptAllowed);
+        assertTrue(entry.restoreAllowed);
+
+        SessionWrite applyEntry = findWrite(
+                started.id, WriteOperation.APPLY, SettingId.WINDOW_ANIMATION_SCALE);
+        assertEquals(applyEntry.operationId, entry.operationId);
+        assertTrue(controller.overwriteWithOriginal(
+                started.id, WriteOperation.APPLY, applyEntry.operationId,
+                SettingId.WINDOW_ANIMATION_SCALE));
+        assertTrue(controller.recoveryEntries(started.id).isEmpty());
+    }
+
+    @Test
     public void extendCancelsPreviouslyScheduledGenerationAfterFailedExtension() {
         Profile profile = profile("Temp", config(
                 SettingId.WINDOW_ANIMATION_SCALE, 0.5f));

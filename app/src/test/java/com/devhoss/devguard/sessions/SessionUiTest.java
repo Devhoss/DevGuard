@@ -41,7 +41,7 @@ public class SessionUiTest {
     public void customDurationParsesWholeMinutesInRange() {
         assertEquals(60_000L, SessionUi.parseDurationMs(true, 15L, "1"));
         assertEquals(45L * 60_000L, SessionUi.parseDurationMs(true, 15L, " 45 "));
-        assertEquals(1440L * 60_000L, SessionUi.parseDurationMs(true, 15L, "1440"));
+        assertEquals(720L * 60_000L, SessionUi.parseDurationMs(true, 15L, "720"));
     }
 
     @Test
@@ -51,7 +51,8 @@ public class SessionUiTest {
         assertEquals(-1L, SessionUi.parseDurationMs(true, 15L, null));
         assertEquals(-1L, SessionUi.parseDurationMs(true, 15L, "0"));
         assertEquals(-1L, SessionUi.parseDurationMs(true, 15L, "-5"));
-        assertEquals(-1L, SessionUi.parseDurationMs(true, 15L, "1441"));
+        assertEquals(-1L, SessionUi.parseDurationMs(true, 15L, "721"));
+        assertEquals(-1L, SessionUi.parseDurationMs(true, 15L, "1440"));
         assertEquals(-1L, SessionUi.parseDurationMs(true, 15L, "1.5"));
         assertEquals(-1L, SessionUi.parseDurationMs(true, 15L, "abc"));
     }
@@ -66,17 +67,22 @@ public class SessionUiTest {
     }
 
     @Test
-    public void remainingSameBootUsesElapsedAnchorIgnoringWallChanges() {
-        Session session = session(1_000_000L, 1_000_000L + 600_000L, 50_000L, 7L);
-        // Wall clock jumped backwards; elapsed measured 100s after start.
-        long remaining = SessionUi.remainingMs(session, 150_000L, 500_000L, 7L);
-        assertEquals(500_000L, remaining);
+    public void modeDisplayNeverUpgradesExplicitInexact() {
+        assertEquals(SessionUi.ModeDisplay.INEXACT,
+                SessionUi.modeDisplay(SchedulingMode.INEXACT, true));
+        assertEquals(SessionUi.ModeDisplay.INEXACT,
+                SessionUi.modeDisplay(SchedulingMode.INEXACT, false));
     }
 
     @Test
-    public void remainingCrossBootUsesWallDeadline() {
-        Session session = session(1_000_000L, 1_000_000L + 600_000L, 50_000L, 7L);
-        long remaining = SessionUi.remainingMs(session, 999_000_000L, 1_300_000L, 8L);
-        assertEquals(300_000L, remaining);
+    public void modeDisplayShowsRevokedWhenExactAccessLost() {
+        assertEquals(SessionUi.ModeDisplay.EXACT,
+                SessionUi.modeDisplay(SchedulingMode.EXACT, true));
+        assertEquals(SessionUi.ModeDisplay.EXACT_UNAVAILABLE,
+                SessionUi.modeDisplay(SchedulingMode.EXACT, false));
+        assertEquals(SessionUi.ModeDisplay.FALLBACK,
+                SessionUi.modeDisplay(SchedulingMode.EXACT_FALLBACK, true));
+        assertEquals(SessionUi.ModeDisplay.FALLBACK,
+                SessionUi.modeDisplay(SchedulingMode.EXACT_FALLBACK, false));
     }
 }
