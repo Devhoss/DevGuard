@@ -222,6 +222,7 @@
     <string name="session_duration_custom">Custom (minutes)</string>
     <string name="session_duration_custom_hint">Minutes (1-720)</string>
     <string name="session_duration_invalid">Enter a whole number of minutes between 1 and 720.</string>
+    <string name="session_start_explain">DevGuard captures the current values of the settings this profile changes, applies the profile temporarily, and restores the captured values when the session ends or expires. Changes made outside the session are kept for your review instead of being overwritten.</string>
     <string name="session_scheduling_label">Scheduling</string>
     <string name="session_scheduling_exact">Exact timing</string>
     <string name="session_scheduling_inexact">Inexact timing</string>
@@ -296,6 +297,7 @@
     <string name="session_restore_confirm_title">Restore original value?</string>
     <string name="session_restore_confirm_body">%1$s\nCurrent: %2$s\nOriginal: %3$s\n\nThe original value will replace the current value.</string>
     <string name="session_op_failed">This operation could not be run. Try again.</string>
+    <string name="session_restore_failed">Could not restore the original value. This session still needs review.</string>
     <string name="session_notif_rationale_title">Session alerts</string>
     <string name="session_notif_rationale_body">DevGuard can notify you when a timed session finishes or needs review. Session timers work whether or not alerts are on.</string>
     <string name="session_notif_enable">Enable session alerts</string>

@@ -347,6 +347,22 @@ public class SessionActivityTest {
     }
 
     @Test
+    public void acceptHiddenWhenLiveValueUnknown() {
+        startConflictSession();
+        Settings.Global.putString(context.getContentResolver(),
+                "window_animation_scale", null);
+        SessionActivity activity = launch().get();
+        TextView accept = findTextButton(
+                activity.findViewById(R.id.session_conflicts_container), "Accept current");
+        assertTrue("accept button must exist but be hidden", accept != null);
+        assertEquals(View.GONE, accept.getVisibility());
+        TextView restore = findTextButton(
+                activity.findViewById(R.id.session_conflicts_container), "Restore original");
+        assertTrue(restore != null);
+        assertEquals(View.VISIBLE, restore.getVisibility());
+    }
+
+    @Test
     public void noSessionShowsEmptyState() {
         SessionActivity activity = launch().get();
         assertEquals(View.VISIBLE, activity.findViewById(R.id.session_empty_card).getVisibility());
