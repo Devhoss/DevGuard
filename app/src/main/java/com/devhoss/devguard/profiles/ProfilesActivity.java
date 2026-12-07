@@ -57,7 +57,6 @@ public class ProfilesActivity extends Activity {
     private static final int REQUEST_NOTIFICATIONS = 1203;
 
     private ProfileStore store;
-    private SessionStore sessionStore;
     private AndroidSettingGateway gateway;
     private LinearLayout listContainer;
     private View sessionCardView;
@@ -79,6 +78,8 @@ public class ProfilesActivity extends Activity {
     private TextView sessionStartButton;
     private boolean sessionStartInFlight;
     private View sessionDialogContent;
+    private boolean timerBlocked = true;
+    private int sessionCardGeneration;
     private final BroadcastReceiver refreshReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
@@ -99,7 +100,6 @@ public class ProfilesActivity extends Activity {
         ThemeHelper.applySystemBarIcons(this);
 
         store = new ProfileStore(this);
-        sessionStore = new SessionStore(this);
         gateway = new AndroidSettingGateway(this);
         store.seedStarterTemplatesIfEmpty();
 
@@ -190,9 +190,6 @@ public class ProfilesActivity extends Activity {
         if (store != null) {
             store.close();
         }
-        if (sessionStore != null) {
-            sessionStore.close();
-        }
         super.onDestroy();
     }
 
@@ -206,30 +203,7 @@ public class ProfilesActivity extends Activity {
         countView.setText(getString(R.string.profiles_count, profiles.size()));
         emptyCard.setVisibility(profiles.isEmpty() ? View.VISIBLE : View.GONE);
 
-        // Session blocker state comes straight from persisted store state on every
-        // reload (including receiver-driven refreshes), never from cached UI state.
-        String blockingId = sessionStore.findBlockingSessionId();
-        boolean timerBlocked = blockingId != null;
-        if (!timerBlocked) {
-            sessionCardView.setVisibility(View.GONE);
-        } else {
-            Session blocking = sessionStore.getSession(blockingId);
-            sessionCardView.setVisibility(View.VISIBLE);
-            if (blocking == null) {
-                sessionSummaryView.setText(getString(R.string.session_dashboard_attention,
-                        getString(R.string.session_screen_title)));
-                sessionDetailView.setText(R.string.session_profiles_blocked_review);
-            } else if (blocking.status == SessionStatus.ACTIVE
-                    || blocking.status == SessionStatus.ACTIVE_PARTIAL) {
-                sessionSummaryView.setText(getString(R.string.session_dashboard_active,
-                        blocking.profileName, Ui.timestamp(this, blocking.endsAtWallMs)));
-                sessionDetailView.setText(R.string.session_profiles_blocked_active);
-            } else {
-                sessionSummaryView.setText(getString(R.string.session_dashboard_attention,
-                        blocking.profileName));
-                sessionDetailView.setText(R.string.session_profiles_blocked_review);
-            }
-        }
+        refreshSessionCard();
 
         listContainer.removeAllViews();
         Map<SettingId, SettingValue> current =
@@ -239,6 +213,139 @@ public class ProfilesActivity extends Activity {
             View row = inflater.inflate(R.layout.row_profile, listContainer, false);
             bindRow(row, profile, current, timerBlocked);
             listContainer.addView(row);
+        }
+    }
+
+    /** Immutable session-blocker snapshot read on the background executor. */
+    private static final class SessionCardData {
+        boolean blocked;
+        boolean failed;
+        boolean malformed;
+        String profileName;
+        SessionStatus status;
+        long remainingMsValue;
+        SessionUi.ModeDisplay modeDisplay;
+
+        static SessionCardData failed() {
+            SessionCardData data = new SessionCardData();
+            data.failed = true;
+            data.blocked = true;
+            return data;
+        }
+    }
+
+    /**
+     * Reloads the session card from persisted state on the bounded background
+     * executor. Timers fail closed (hidden) until a successful read proves no
+     * obligation exists; a generation token drops stale results.
+     */
+    private void refreshSessionCard() {
+        final int generation = ++sessionCardGeneration;
+        timerBlocked = true;
+        applyTimerVisibility();
+        boolean queued = SessionUi.submit(() -> {
+            SessionCardData loaded;
+            try {
+                loaded = loadSessionCardData();
+            } catch (RuntimeException e) {
+                loaded = SessionCardData.failed();
+            }
+            final SessionCardData result = loaded;
+            runOnUiThread(() -> applySessionCard(generation, result));
+        });
+        if (!queued) {
+            runOnUiThread(() -> applySessionCard(generation, SessionCardData.failed()));
+        }
+    }
+
+    private SessionCardData loadSessionCardData() {
+        SessionCardData data = new SessionCardData();
+        SessionController controller = SessionRuntime.controller(this);
+        try {
+            String blockingId = controller.blockingSessionId();
+            if (blockingId == null) {
+                return data;
+            }
+            data.blocked = true;
+            Session session = controller.sessionOf(blockingId);
+            if (session == null) {
+                data.malformed = true;
+                return data;
+            }
+            data.profileName = session.profileName;
+            data.status = session.status;
+            data.remainingMsValue = controller.remainingMs(session);
+            data.modeDisplay = SessionUi.modeDisplay(
+                    session.schedulingMode, SessionUi.canScheduleExactAlarms(this));
+            return data;
+        } finally {
+            controller.close();
+        }
+    }
+
+    private void applySessionCard(int generation, SessionCardData data) {
+        if (generation != sessionCardGeneration || isFinishing() || isDestroyed()) {
+            return;
+        }
+        timerBlocked = data.blocked || data.failed;
+        if (!data.blocked && !data.failed) {
+            sessionCardView.setVisibility(View.GONE);
+        } else {
+            sessionCardView.setVisibility(View.VISIBLE);
+            if (data.failed) {
+                sessionSummaryView.setText(getString(R.string.session_dashboard_attention,
+                        getString(R.string.session_screen_title)));
+                sessionDetailView.setText(R.string.session_op_failed);
+            } else if (data.malformed) {
+                sessionSummaryView.setText(getString(R.string.session_dashboard_attention,
+                        getString(R.string.session_screen_title)));
+                sessionDetailView.setText(R.string.session_profiles_blocked_review);
+            } else if (data.status == SessionStatus.ACTIVE) {
+                sessionSummaryView.setText(getString(R.string.session_dashboard_remaining,
+                        data.profileName, SessionUi.formatRemaining(data.remainingMsValue)));
+                sessionDetailView.setText(getString(R.string.session_profiles_blocked_active)
+                        + " " + getString(modeTextRes(data.modeDisplay)));
+            } else if (data.status == SessionStatus.ACTIVE_PARTIAL) {
+                sessionSummaryView.setText(getString(R.string.session_dashboard_active_partial,
+                        data.profileName, SessionUi.formatRemaining(data.remainingMsValue)));
+                sessionDetailView.setText(getString(R.string.session_profiles_blocked_active)
+                        + " " + getString(modeTextRes(data.modeDisplay)));
+            } else {
+                sessionSummaryView.setText(getString(R.string.session_dashboard_attention,
+                        data.profileName));
+                sessionDetailView.setText(R.string.session_profiles_blocked_review);
+            }
+        }
+        applyTimerVisibility();
+    }
+
+    private void applyTimerVisibility() {
+        if (listContainer == null) {
+            return;
+        }
+        for (int i = 0; i < listContainer.getChildCount(); i++) {
+            View timer = listContainer.getChildAt(i)
+                    .findViewById(R.id.profile_action_timer);
+            if (timer != null) {
+                timer.setVisibility(timerBlocked ? View.GONE : View.VISIBLE);
+            }
+        }
+    }
+
+    private static int modeTextRes(SessionUi.ModeDisplay display) {
+        if (display == null) {
+            return R.string.session_mode_inexact;
+        }
+        switch (display) {
+            case EXACT:
+                return R.string.session_mode_exact;
+            case EXACT_UNAVAILABLE:
+                return R.string.session_mode_exact_revoked;
+            case FALLBACK:
+                return R.string.session_mode_exact_fallback;
+            case INEXACT:
+            default:
+                return R.string.session_mode_inexact;
         }
     }
 

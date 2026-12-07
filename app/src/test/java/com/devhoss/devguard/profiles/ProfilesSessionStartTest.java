@@ -51,6 +51,82 @@ public class ProfilesSessionStartTest {
     private static final String DB_NAME = "devguard.db";
 
     private Context context;
+    private org.robolectric.android.controller.ActivityController<ProfilesActivity>
+            profilesController;
+
+    private static final class QueueExecutor
+            extends java.util.concurrent.AbstractExecutorService {
+        final java.util.List<Runnable> queued = new java.util.ArrayList<>();
+
+        @Override
+        public void execute(Runnable command) {
+            queued.add(command);
+        }
+
+        void runAll() {
+            java.util.List<Runnable> drain = new java.util.ArrayList<>(queued);
+            queued.clear();
+            for (Runnable runnable : drain) {
+                runnable.run();
+            }
+        }
+
+        @Override
+        public void shutdown() {
+        }
+
+        @Override
+        public java.util.List<Runnable> shutdownNow() {
+            return java.util.List.of();
+        }
+
+        @Override
+        public boolean isShutdown() {
+            return false;
+        }
+
+        @Override
+        public boolean isTerminated() {
+            return false;
+        }
+
+        @Override
+        public boolean awaitTermination(long timeout, java.util.concurrent.TimeUnit unit) {
+            return true;
+        }
+    }
+
+    private static final class RejectingExecutor
+            extends java.util.concurrent.AbstractExecutorService {
+        @Override
+        public void execute(Runnable command) {
+            throw new java.util.concurrent.RejectedExecutionException("queue full (test)");
+        }
+
+        @Override
+        public void shutdown() {
+        }
+
+        @Override
+        public java.util.List<Runnable> shutdownNow() {
+            return java.util.List.of();
+        }
+
+        @Override
+        public boolean isShutdown() {
+            return false;
+        }
+
+        @Override
+        public boolean isTerminated() {
+            return false;
+        }
+
+        @Override
+        public boolean awaitTermination(long timeout, java.util.concurrent.TimeUnit unit) {
+            return true;
+        }
+    }
 
     @Before
     public void setUp() {
@@ -134,8 +210,9 @@ public class ProfilesSessionStartTest {
     }
 
     private ProfilesActivity launchProfiles() {
-        ProfilesActivity activity = Robolectric.buildActivity(ProfilesActivity.class)
-                .create().start().resume().get();
+        profilesController = Robolectric.buildActivity(ProfilesActivity.class)
+                .create().start().resume();
+        ProfilesActivity activity = profilesController.get();
         shadowOf(Looper.getMainLooper()).idle();
         return activity;
     }
@@ -256,6 +333,51 @@ public class ProfilesSessionStartTest {
                 shadowOf(activity).getLastRequestedPermission();
         assertTrue(requested != null && java.util.Arrays.asList(requested.requestedPermissions)
                 .contains(Manifest.permission.POST_NOTIFICATIONS));
+    }
+
+    @Test
+    public void rejectedBlockerReadFailsClosedWithCardAndHiddenTimers() {
+        ProfilesActivity activity = launchProfiles();
+        assertEquals(View.GONE,
+                activity.findViewById(R.id.session_card_profiles).getVisibility());
+        SessionUi.setExecutorForTesting(new RejectingExecutor());
+        try {
+            profilesController.pause().resume();
+            shadowOf(Looper.getMainLooper()).idle();
+            assertEquals(View.VISIBLE,
+                    activity.findViewById(R.id.session_card_profiles).getVisibility());
+            TextView detail = activity.findViewById(R.id.session_profiles_detail);
+            assertEquals(activity.getString(R.string.session_op_failed),
+                    detail.getText().toString());
+            assertEquals(View.GONE, firstRowTimerButton(activity).getVisibility());
+        } finally {
+            SessionUi.resetExecutorForTesting();
+        }
+    }
+
+    @Test
+    public void destroyWhileBlockerReadQueuedDoesNotCrashOrApply() {
+        QueueExecutor queue = new QueueExecutor();
+        SessionUi.setExecutorForTesting(queue);
+        try {
+            ProfilesActivity activity = launchProfiles();
+            assertFalse(queue.queued.isEmpty());
+            profilesController.destroy();
+            queue.runAll();
+            shadowOf(Looper.getMainLooper()).idle();
+            assertTrue(activity.isDestroyed());
+        } finally {
+            SessionUi.resetExecutorForTesting();
+        }
+    }
+
+    @Test
+    public void activePartialCardDistinguishesPartialApplication() {
+        seedBlockingSession(SessionStatus.ACTIVE_PARTIAL);
+        ProfilesActivity activity = launchProfiles();
+        TextView summary = activity.findViewById(R.id.session_profiles_summary);
+        assertTrue(summary.getText().toString().contains("partly applied"));
+        assertEquals(View.GONE, firstRowTimerButton(activity).getVisibility());
     }
 
     @Test
