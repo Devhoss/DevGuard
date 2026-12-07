@@ -1,5 +1,6 @@
 package com.devhoss.devguard;
 
+import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.StatusBarManager;
@@ -103,6 +104,9 @@ public class MainActivity extends Activity {
         refresh();
     }
 
+    // Pre-API-33 registerReceiver has no exported-flag overload; the broadcast is
+    // package-scoped (setPackage by RefreshCenter) either way.
+    @SuppressLint("UnspecifiedRegisterReceiverFlag")
     @Override
     protected void onResume() {
         super.onResume();

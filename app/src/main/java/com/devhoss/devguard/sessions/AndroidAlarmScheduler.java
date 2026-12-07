@@ -76,6 +76,9 @@ public final class AndroidAlarmScheduler implements SessionScheduler {
 
         @Override
         public boolean canScheduleExactAlarms() {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                return true;
+            }
             return alarmManager.canScheduleExactAlarms();
         }
     }
