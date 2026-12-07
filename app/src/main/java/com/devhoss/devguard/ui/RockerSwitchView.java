@@ -162,14 +162,14 @@ public class RockerSwitchView extends View implements Checkable {
         float cx = getWidth() / 2f;
         float top = 20 * d, tw = 52 * d, th = 96 * d;
 
-        // LED
-        float ledY = 6 * d, lr = 6 * d;
+        // LED (kept fully inside the view: glow radius must not exceed ledY)
+        float ledY = 11 * d, lr = 6 * d;
         p.setShader(null);
         p.setStyle(Paint.Style.FILL);
         if (checked) {
             p.setColor(DgTheme.ACCENT);
             p.setAlpha((int) (40 + 70 * glow));
-            c.drawCircle(cx, ledY, lr + 3 * d + 4 * d * glow, p);
+            c.drawCircle(cx, ledY, lr + 2 * d + 2 * d * glow, p);
             p.setColor(DgTheme.ACCENT);
             p.setAlpha(110);
             c.drawCircle(cx, ledY, lr + 1.5f * d, p);
