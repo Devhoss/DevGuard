@@ -632,3 +632,59 @@ over PR #9; no Internet permission, no new dependencies).
 - Restore-original **Cancel** tap on hardware (Robolectric-covered).
 - Dashboard remaining-time snapshot lag while foreground (documented in Round 1).
 
+## PR #11 — DG-01 full redesign
+
+### Automated tests (JVM/Robolectric — not a device)
+
+`./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease` — BUILD
+SUCCESSFUL. **288 tests passed, 0 failed** (273 through PR #10, plus 15 new Stage A
+component tests: `DgTheme` ThemeHelper delegation/persistence 4, `DialView`
+keyboard/accessibility/saved-state 5, `RockerSwitchView` listener/theme/a11y 4,
+`Motion` 2). Debug APK 310,020 bytes (multi-dex debug packaging); release APK
+157,892 bytes. Release `classes.dex` byte-scan: zero `androidx`, zero `robolectric`.
+`lintDebug` passes (three pre-existing errors fixed in passing: SDK-guarded
+`canScheduleExactAlarms`, `tools:ignore="NewApi"` on the API-27 theme attr,
+`StartActivityAndCollapseDeprecated` + `UnspecifiedRegisterReceiverFlag` +
+`ProtectedPermissions` suppressions with rationale comments). Manifest/dependency
+audit unchanged (only `POST_NOTIFICATIONS` over PR #9; no Internet permission, no
+new dependencies). `devguard-ui/` untouched; the kit was copied into
+`com.devhoss.devguard.ui` with fixes applied there. Tick WAV: C2PA chunk stripped
+(7,132 → 1,366 bytes), referenced via `R.raw.dial_tick`.
+
+### A53 verification (2026-12-07, SM-A536E Android 16 / SDK 36, release build)
+
+- **Dashboard (light + dark + system screenshots):** cream/charcoal DG panels with
+  rivets render cleanly; rockers show true states (Dev ON, USB ON, Wireless OFF with
+  matching LEDs/knob positions); Manage profiles now sits directly under the mode
+  card (moved above Debugging after the taller rocker rows pushed it below the fold
+  in the first capture). Theme switching via Settings dialog (Dark / Light / Follow
+  system radios) recreates correctly with data preserved; device left on Follow
+  system (disclosed: its pre-test effective appearance was light in daytime).
+- **Profiles / Editor / Setup:** profile rows render as panels with hard buttons
+  (Apply accent, Timer/Edit/Duplicate normal, Delete in danger ink); editor preview
+  panel + hard Save/Cancel (full scale-option fidelity preserved); Setup command
+  block renders as LCD. Screenshots captured per screen.
+- **Session flow:** 1-minute INEXACT Animation Testing session from Profiles —
+  Active screen with LCD countdown, countdown dial pointer near OFF for <1m
+  remaining, duration disclosure; End now restored pre-test scales immediately.
+  Dev/USB/WiFi untouched throughout (read back `1/1/0` before and after); only
+  animation scales changed and restored.
+
+### Emulator interaction checks — not run this round
+
+The tap37 emulator could not boot on this host during Stage D (insufficient free
+RAM: exit with emulator RAM troubleshooting message, even at `-memory 2048`), so
+live rocker-flip interaction on emulator is **not** claimed. Rocker/dial behavior is
+covered by Robolectric tests (performClick/listener discipline, keyboard stepping,
+saved-state) and A53 visual state fidelity. Widgets and the QS tile were reviewed
+and intentionally left unchanged (RemoteViews cannot host custom Views; existing
+contracts preserved — the DevGuard pill widget was visible ON on the A53 home
+screen during testing).
+
+### Still not verified after PR #11
+
+- Live rocker flip on a running device/emulator (Robolectric-covered; A53 flipping
+  Dev/USB would violate the test-safety rule, emulator unavailable this round).
+- TalkBack pass on hardware (node-info semantics are unit-tested; no device
+  TalkBack run was performed).
+
