@@ -573,13 +573,10 @@ after (`1/1/0` throughout).
 ### Automated tests (JVM/Robolectric — not a device)
 
 `./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease` — BUILD
-SUCCESSFUL. **271 tests passed, 0 failed** (267 through Round 3, plus 4 new in code:
-audit-gate payload/journal/accepted/superseded coverage merged into the Round 3 gate
-tests' class counts — net new tests: discarded-status gate 1, typed-accept outcomes 1,
-damaged-journal conflicted/failed-interrupted/restore-failed disclosures 3,
-accept-unreadable-after-listing already counted in Round 3 UI tests; one pre-existing
-store test's setup was corrected to append the discard audit event it previously
-omitted). Debug APK 307,768 bytes (debug packaging now splits into multiple dex
+SUCCESSFUL. **271 tests passed, 0 failed** (267 through Round 3, plus 4 new in
+Round 4: one valid-DISCARDED audit-gate test and three damaged-journal Activity
+tests; one pre-existing store test's setup was corrected to append the discard
+audit event it previously omitted). Debug APK 307,768 bytes (debug packaging now splits into multiple dex
 files after Round 4 growth); release APK 144,648 bytes. Release `classes.dex`
 byte-scan: zero `androidx`, zero `robolectric`. Manifest/dependency audit unchanged
 (only `POST_NOTIFICATIONS` over PR #9; no Internet permission, no new dependencies).
@@ -602,6 +599,36 @@ byte-scan: zero `androidx`, zero `robolectric`. Manifest/dependency audit unchan
 
 - No new device run this round (database/UI-only changes per reviewer instruction);
   A53 and emulator evidence stands from Rounds 1–3.
+- Restore-original **Cancel** tap on hardware (Robolectric-covered).
+- Dashboard remaining-time snapshot lag while foreground (documented in Round 1).
+
+## PR #10 — Review Round 5 corrections
+
+### Automated tests (JVM/Robolectric — not a device)
+
+`./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease` — BUILD
+SUCCESSFUL. **273 tests passed, 0 failed** (271 through Round 4, plus 2 new
+SessionActivity tests: unaudited-DISCARDED discard-only flow with Cancel/Confirm,
+and superseded-discard-event incomplete state). Debug APK 307,768 bytes; release
+APK 145,028 bytes. Release `classes.dex` byte-scan: zero `androidx`, zero
+`robolectric`. Dependency/permission audit unchanged (only `POST_NOTIFICATIONS`
+over PR #9; no Internet permission, no new dependencies).
+
+### What changed
+
+- **Unaudited DISCARDED records are recoverable in the UI:** a decodable session
+  blocked solely because its DISCARDED status lacks a latest ACCEPTED
+  `DISCARD_SESSION` audit event now renders a clear "Discard record incomplete"
+  state in SessionActivity with only the confirmed Discard recovery action (no
+  Extend/End/Retry/conflict actions). Confirming appends the accepted audit event
+  through the existing controller discard path and clears the blocker; Cancel
+  leaves it intact. The same state is reached when a later FAILED discard event
+  supersedes an earlier ACCEPTED one (test-verified).
+
+### Still not verified after Round 5
+
+- No device run this round (reviewer instruction: none required for this narrow
+  UI/database recovery correction); A53/emulator evidence stands from Rounds 1–3.
 - Restore-original **Cancel** tap on hardware (Robolectric-covered).
 - Dashboard remaining-time snapshot lag while foreground (documented in Round 1).
 
