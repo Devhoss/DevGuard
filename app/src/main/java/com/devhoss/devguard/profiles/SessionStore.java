@@ -496,21 +496,30 @@ public final class SessionStore implements AutoCloseable {
 
     private String findBlockingSessionId(SQLiteDatabase db) {
         // 1) Blocking statuses (garbage status text also blocks via NOT IN).
+        // DISCARDED rows are exempt only with an accepted latest DISCARD_SESSION
+        // audit event; status alone never relinquishes the obligation, including
+        // for otherwise valid, decodable rows with no journal entries.
         Cursor cursor = db.query(
                 TABLE_SESSIONS,
-                new String[]{"id"},
-                "status NOT IN (?, ?, ?)",
+                new String[]{"id", "status"},
+                "status NOT IN (?, ?)",
                 new String[]{
                     SessionStatus.COMPLETED.name(),
-                    SessionStatus.FAILED.name(),
-                    SessionStatus.DISCARDED.name()
+                    SessionStatus.FAILED.name()
                 },
                 null,
                 null,
                 "created_at ASC");
         try {
-            if (cursor.moveToFirst()) {
-                return cursor.getString(0);
+            while (cursor.moveToNext()) {
+                String id = cursor.getString(0);
+                String status = cursor.getString(1);
+                if (!SessionStatus.DISCARDED.name().equals(status)) {
+                    return id;
+                }
+                if (!latestDiscardAccepted(db, id)) {
+                    return id;
+                }
             }
         } finally {
             cursor.close();

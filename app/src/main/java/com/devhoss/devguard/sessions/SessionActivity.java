@@ -319,6 +319,12 @@ public class SessionActivity extends Activity {
         boolean conflictStatus = session.status == SessionStatus.COMPLETED_WITH_CONFLICTS
                 || session.status == SessionStatus.FAILED_INTERRUPTED;
         detailView.setText(detailText(session, conflictStatus && data.conflicts.isEmpty()));
+        if (data.malformedJournal) {
+            // recoveryEntries() cannot see malformed rows, so any listed conflicts
+            // may be incomplete. Say so explicitly rather than implying the visible
+            // list is whole; whole-session discard remains available below.
+            detailView.append("\n" + getString(R.string.session_malformed_journal_detail));
+        }
         conflictsCard.setVisibility(conflictStatus ? View.VISIBLE : View.GONE);
         if (conflictStatus) {
             buildConflictRows(data);

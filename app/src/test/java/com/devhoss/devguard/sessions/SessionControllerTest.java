@@ -822,6 +822,28 @@ public class SessionControllerTest {
     }
 
     @Test
+    public void discardedStatusWithoutAuditEventStillBlocks() {
+        Session valid = createStoredSession("Valid");
+        assertEquals(valid.id, store.findBlockingSessionId());
+
+        corruptSql("UPDATE sessions SET status = 'DISCARDED' WHERE id = ?", valid.id);
+        assertEquals("DISCARDED without an accepted discard event must still block",
+                valid.id, store.findBlockingSessionId());
+
+        store.appendResolution(new SessionWriteResolution(
+                valid.id, null, null, null,
+                SessionWriteResolution.Resolution.DISCARD_SESSION,
+                SessionWriteResolution.Outcome.ACCEPTED, null, clock.millis));
+        assertNull(store.findBlockingSessionId());
+
+        store.appendResolution(new SessionWriteResolution(
+                valid.id, null, null, null,
+                SessionWriteResolution.Resolution.DISCARD_SESSION,
+                SessionWriteResolution.Outcome.FAILED_NO_CHANGE, null, clock.millis + 1));
+        assertEquals(valid.id, store.findBlockingSessionId());
+    }
+
+    @Test
     public void malformedPayloadBlocksUntilExplicitDiscardClearsOnlyThatSession() {
         // A completed session exists first and must survive the discard untouched.
         Session completed = controller.startSession(

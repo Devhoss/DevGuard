@@ -378,6 +378,98 @@ public class SessionActivityTest {
     }
 
     @Test
+    public void conflictedSessionWithMalformedJournalWarnsAndStillBlocksAfterAccept() {
+        Session started = startConflictSession();
+        corruptJournal(started.id);
+
+        SessionActivity activity = launch().get();
+        TextView detail = activity.findViewById(R.id.session_detail);
+        assertTrue(detail.getText().toString().contains(
+                activity.getString(R.string.session_malformed_journal_detail)));
+        assertEquals(View.VISIBLE,
+                activity.findViewById(R.id.session_conflicts_card).getVisibility());
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.btn_discard).getVisibility());
+
+        TextView accept = findTextButton(
+                activity.findViewById(R.id.session_conflicts_container), "Accept current");
+        assertTrue(accept != null);
+        accept.performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals("malformed journal rows must keep blocking after listed accept",
+                started.id, store.findBlockingSessionId());
+
+        activity.findViewById(R.id.btn_discard).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        AlertDialog dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        assertTrue(dialog != null && dialog.isShowing());
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertNull(store.findBlockingSessionId());
+    }
+
+    @Test
+    public void failedInterruptedWithMalformedJournalWarns() {
+        // Build a genuinely interrupted apply: PREPARING -> APPLYING with a lone
+        // INTENT orphan, live value changed externally, then reconcile.
+        EnvironmentConfig requested = EnvironmentConfig.builder()
+                .put(SettingId.WINDOW_ANIMATION_SCALE, SettingValue.ofFloat(0.5f))
+                .build();
+        EnvironmentConfig recovery = EnvironmentConfig.recoveryBuilder()
+                .put(SettingId.DEVELOPER_OPTIONS, SettingValue.ofBoolean(false))
+                .put(SettingId.USB_DEBUGGING, SettingValue.ofBoolean(false))
+                .put(SettingId.WIRELESS_DEBUGGING, SettingValue.ofBoolean(false))
+                .put(SettingId.WINDOW_ANIMATION_SCALE, SettingValue.ofFloat(1.0f))
+                .put(SettingId.TRANSITION_ANIMATION_SCALE, SettingValue.ofFloat(1.0f))
+                .put(SettingId.ANIMATOR_DURATION_SCALE, SettingValue.ofFloat(1.0f))
+                .build();
+        long now = System.currentTimeMillis();
+        Session interrupted = Session.prepareNew("p1", "Temp", requested, recovery,
+                now, now + 900_000L, 900_000L,
+                android.os.SystemClock.elapsedRealtime(),
+                com.devhoss.devguard.sessions.AndroidAlarmScheduler.bootCountOf(context),
+                SchedulingMode.EXACT);
+        store.createSession(interrupted);
+        store.appendWrite(SessionWrite.intent(interrupted.id, WriteOperation.APPLY,
+                "crash-op-1", SettingId.WINDOW_ANIMATION_SCALE, null,
+                SettingValue.ofFloat(1.0f), SettingValue.ofFloat(0.5f), now));
+        assertTrue(store.transitionStatus(interrupted.id,
+                java.util.EnumSet.of(SessionStatus.PREPARING),
+                SessionStatus.APPLYING, now));
+        Settings.Global.putFloat(
+                context.getContentResolver(), "window_animation_scale", 0.75f);
+        controller.reconcileOnLaunch();
+        assertEquals(SessionStatus.FAILED_INTERRUPTED,
+                store.getSession(interrupted.id).status);
+
+        corruptJournal(interrupted.id);
+        SessionActivity activity = launch().get();
+        TextView detail = activity.findViewById(R.id.session_detail);
+        assertTrue(detail.getText().toString().contains(
+                activity.getString(R.string.session_malformed_journal_detail)));
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.btn_discard).getVisibility());
+        assertEquals(interrupted.id, store.findBlockingSessionId());
+    }
+
+    @Test
+    public void restoreFailedWithMalformedJournalWarnsButKeepsRetry() {
+        Session started = startActive();
+        shadowOf((Application) context)
+                .denyPermissions(Manifest.permission.WRITE_SECURE_SETTINGS);
+        assertEquals(SessionStatus.RESTORE_FAILED,
+                controller.restoreSession(started.id).status);
+        shadowOf((Application) context)
+                .grantPermissions(Manifest.permission.WRITE_SECURE_SETTINGS);
+        corruptJournal(started.id);
+
+        SessionActivity activity = launch().get();
+        TextView detail = activity.findViewById(R.id.session_detail);
+        assertTrue(detail.getText().toString().contains(
+                activity.getString(R.string.session_malformed_journal_detail)));
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.btn_retry).getVisibility());
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.btn_discard).getVisibility());
+    }
+
+    @Test
     public void completedSessionWithMalformedJournalShowsDiscardOnlyAndConfirmClears() {
         Session started = startActive();
         assertEquals(SessionStatus.COMPLETED, controller.restoreSession(started.id).status);
