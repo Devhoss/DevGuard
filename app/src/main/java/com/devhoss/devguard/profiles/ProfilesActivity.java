@@ -242,7 +242,6 @@ public class ProfilesActivity extends Activity {
     private void refreshSessionCard() {
         final int generation = ++sessionCardGeneration;
         timerBlocked = true;
-        applyTimerVisibility();
         boolean queued = SessionUi.submit(() -> {
             SessionCardData loaded;
             try {
@@ -316,20 +315,6 @@ public class ProfilesActivity extends Activity {
                 sessionDetailView.setText(R.string.session_profiles_blocked_review);
             }
         }
-        applyTimerVisibility();
-    }
-
-    private void applyTimerVisibility() {
-        if (listContainer == null) {
-            return;
-        }
-        for (int i = 0; i < listContainer.getChildCount(); i++) {
-            View timer = listContainer.getChildAt(i)
-                    .findViewById(R.id.profile_action_timer);
-            if (timer != null) {
-                timer.setVisibility(timerBlocked ? View.GONE : View.VISIBLE);
-            }
-        }
     }
 
     private static int modeTextRes(SessionUi.ModeDisplay display) {
@@ -381,15 +366,6 @@ public class ProfilesActivity extends Activity {
                     @Override
                     public void onClick(View v) {
                         showApplyPreview(profile);
-                    }
-                });
-        row.findViewById(R.id.profile_action_timer).setVisibility(
-                timerBlocked ? View.GONE : View.VISIBLE);
-        row.findViewById(R.id.profile_action_timer).setOnClickListener(
-                new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        showSessionStartDialog(profile);
                     }
                 });
         row.findViewById(R.id.profile_action_edit).setOnClickListener(

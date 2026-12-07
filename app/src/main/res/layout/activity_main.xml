@@ -26,9 +26,13 @@
             android:orientation="horizontal">
 
             <LinearLayout
+                android:id="@+id/profile_selector"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="match_parent"
                 android:layout_weight="1"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
                 android:orientation="vertical">
 
                 <TextView
@@ -44,7 +48,9 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="1dp"
-                    android:text="@string/dg_brand_subtitle" />
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/dg_profile_select" />
             </LinearLayout>
 
             <ImageButton
@@ -240,12 +246,21 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Primary hard action. -->
+        <!-- Primary session action, then the existing mode switch as a secondary key. -->
+        <TextView
+            android:id="@+id/btn_start_session"
+            style="@style/DgText.HardButton"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/dg_primary_height"
+            android:layout_marginTop="@dimen/dg_gap"
+            android:clickable="true"
+            android:focusable="true" />
+
         <TextView
             android:id="@+id/mode_action"
             style="@style/DgText.HardButton"
             android:layout_width="match_parent"
-            android:layout_height="@dimen/dg_primary_height"
+            android:layout_height="@dimen/dg_action_height"
             android:layout_marginTop="@dimen/dg_gap"
             android:clickable="true"
             android:focusable="true" />

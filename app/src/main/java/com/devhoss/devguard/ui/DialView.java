@@ -24,6 +24,8 @@ import android.view.accessibility.AccessibilityNodeInfo;
 
 import com.devhoss.devguard.R;
 
+import com.devhoss.devguard.R;
+
 /**
  * The DG-01 timer knob. Drag it (or tap anywhere around it) and it follows your finger, ticks
  * through the detents OFF / 15 / 30 / 60 / 120 min, then snaps to the nearest mark with a small
@@ -408,8 +410,10 @@ public class DialView extends View {
     // ---- accessibility ----------------------------------------------------------------------
 
     private void describe() {
-        int m = MINUTES[detent];
-        setContentDescription("Timer: " + (m == 0 ? "off" : m + " minutes"));
+        int minutes = MINUTES[detent];
+        setContentDescription(minutes == 0
+                ? getContext().getString(R.string.dg_dial_desc_off)
+                : getContext().getString(R.string.dg_dial_desc_minutes, minutes));
     }
 
     private void step(int delta) {

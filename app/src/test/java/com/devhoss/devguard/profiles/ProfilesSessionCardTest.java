@@ -6,17 +6,12 @@ import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
 import android.Manifest;
-import android.app.AlarmManager;
-import android.app.AlertDialog;
 import android.app.Application;
 import android.content.Context;
-import android.content.DialogInterface;
 import android.database.sqlite.SQLiteDatabase;
 import android.os.Looper;
 import android.provider.Settings;
 import android.view.View;
-import android.widget.EditText;
-import android.widget.RadioButton;
 import android.widget.TextView;
 
 import com.devhoss.devguard.DevSettings;
@@ -37,16 +32,11 @@ import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
-import org.robolectric.shadows.ShadowAlertDialog;
-import org.robolectric.shadows.ShadowAlarmManager;
 
-/**
- * Profiles start-dialog behavior: custom duration validation, and the exact-alarm
- * blocked state (Start disabled until the user grants access or chooses inexact).
- */
+/** Profiles keeps session status/recovery information after session starts move to Home. */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35)
-public class ProfilesSessionStartTest {
+public class ProfilesSessionCardTest {
 
     private static final String DB_NAME = "devguard.db";
 
@@ -128,26 +118,7 @@ public class ProfilesSessionStartTest {
         }
     }
 
-    @Before
-    public void setUp() {
-        Application app = RuntimeEnvironment.getApplication();
-        context = app;
-        context.deleteDatabase(DB_NAME);
-        SessionUi.setExecutorForTesting(new SessionUiTestDirectExecutor());
-        shadowOf(app).grantPermissions(Manifest.permission.WRITE_SECURE_SETTINGS);
-        Settings.Global.putInt(context.getContentResolver(), DevSettings.KEY_DEV_OPTIONS, 1);
-        Settings.Global.putInt(context.getContentResolver(), DevSettings.KEY_USB, 0);
-        Settings.Global.putInt(context.getContentResolver(), DevSettings.KEY_WIRELESS, 0);
-    }
-
-    @After
-    public void tearDown() {
-        SessionUi.resetExecutorForTesting();
-        context.deleteDatabase(DB_NAME);
-    }
-
-    /** Synchronous executor so any background start attempt completes inline. */
-    private static final class SessionUiTestDirectExecutor
+    private static final class DirectExecutor
             extends java.util.concurrent.AbstractExecutorService {
         @Override
         public void execute(Runnable command) {
@@ -179,34 +150,22 @@ public class ProfilesSessionStartTest {
         }
     }
 
-    private AlertDialog openStartDialog() {
-        ProfilesActivity activity = Robolectric.buildActivity(ProfilesActivity.class)
-                .create().start().resume().get();
-        shadowOf(Looper.getMainLooper()).idle();
-        View firstRow = activity.findViewById(R.id.profiles_list);
-        assertTrue(firstRow instanceof android.view.ViewGroup);
-        View timerButton = ((android.view.ViewGroup) firstRow).getChildAt(0)
-                .findViewById(R.id.profile_action_timer);
-        assertTrue("timer button must exist on seeded profile rows", timerButton != null);
-        timerButton.performClick();
-        shadowOf(Looper.getMainLooper()).idle();
-        AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
-        assertTrue("start dialog must show", dialog != null && dialog.isShowing());
-        return dialog;
+    @Before
+    public void setUp() {
+        Application app = RuntimeEnvironment.getApplication();
+        context = app;
+        context.deleteDatabase(DB_NAME);
+        SessionUi.setExecutorForTesting(new DirectExecutor());
+        shadowOf(app).grantPermissions(Manifest.permission.WRITE_SECURE_SETTINGS);
+        Settings.Global.putInt(context.getContentResolver(), DevSettings.KEY_DEV_OPTIONS, 1);
+        Settings.Global.putInt(context.getContentResolver(), DevSettings.KEY_USB, 0);
+        Settings.Global.putInt(context.getContentResolver(), DevSettings.KEY_WIRELESS, 0);
     }
 
-    @Test
-    public void invalidCustomDurationShowsErrorAndDoesNotStart() {
-        AlertDialog dialog = openStartDialog();
-        View decor = dialog.getWindow().getDecorView();
-        ((RadioButton) decor.findViewById(R.id.session_dur_custom)).performClick();
-        EditText custom = decor.findViewById(R.id.session_duration_custom_minutes);
-        custom.setText("0");
-        decor.findViewById(R.id.session_start_confirm).performClick();
-        shadowOf(Looper.getMainLooper()).idle();
-        assertEquals(View.VISIBLE,
-                decor.findViewById(R.id.session_duration_error).getVisibility());
-        assertTrue("dialog stays open with the validation error", dialog.isShowing());
+    @After
+    public void tearDown() {
+        SessionUi.resetExecutorForTesting();
+        context.deleteDatabase(DB_NAME);
     }
 
     private ProfilesActivity launchProfiles() {
@@ -247,21 +206,14 @@ public class ProfilesSessionStartTest {
         return session;
     }
 
-    private View firstRowTimerButton(ProfilesActivity activity) {
-        View list = activity.findViewById(R.id.profiles_list);
-        View firstRow = ((android.view.ViewGroup) list).getChildAt(0);
-        return firstRow.findViewById(R.id.profile_action_timer);
-    }
-
     @Test
-    public void sessionCardHidesTimerWhileActive() {
+    public void sessionCardAppearsWhileActive() {
         seedBlockingSession(SessionStatus.PREPARING);
         ProfilesActivity activity = launchProfiles();
         assertEquals(View.VISIBLE,
                 activity.findViewById(R.id.session_card_profiles).getVisibility());
         TextView summary = activity.findViewById(R.id.session_profiles_summary);
         assertTrue(summary.getText().toString().contains("Temp"));
-        assertEquals(View.GONE, firstRowTimerButton(activity).getVisibility());
     }
 
     @Test
@@ -269,14 +221,13 @@ public class ProfilesSessionStartTest {
         ProfilesActivity activity = launchProfiles();
         assertEquals(View.GONE,
                 activity.findViewById(R.id.session_card_profiles).getVisibility());
-        assertEquals(View.VISIBLE, firstRowTimerButton(activity).getVisibility());
     }
 
     @Test
     public void malformedBlockerShowsReviewCard() {
         Session seeded = seedBlockingSession(SessionStatus.PREPARING);
         SQLiteDatabase raw = SQLiteDatabase.openDatabase(
-                context.getDatabasePath("devguard.db").getAbsolutePath(),
+                context.getDatabasePath(DB_NAME).getAbsolutePath(),
                 null, SQLiteDatabase.OPEN_READWRITE);
         try {
             raw.execSQL("UPDATE sessions SET status = 'CORRUPT' WHERE id = ?",
@@ -287,56 +238,10 @@ public class ProfilesSessionStartTest {
         ProfilesActivity activity = launchProfiles();
         assertEquals(View.VISIBLE,
                 activity.findViewById(R.id.session_card_profiles).getVisibility());
-        assertEquals(View.GONE, firstRowTimerButton(activity).getVisibility());
-    }
-
-    private void setAllScales(float value) {
-        Settings.Global.putFloat(context.getContentResolver(), "window_animation_scale", value);
-        Settings.Global.putFloat(context.getContentResolver(), "transition_animation_scale", value);
-        Settings.Global.putFloat(context.getContentResolver(), "animator_duration_scale", value);
-    }
-
-    private ProfilesActivity startFirstProfileSession() {
-        setAllScales(1.0f);
-        AlarmManager alarmManager = (AlarmManager)
-                context.getSystemService(Context.ALARM_SERVICE);
-        shadowOf(alarmManager).setCanScheduleExactAlarms(true);
-        ProfilesActivity activity = launchProfiles();
-        firstRowTimerButton(activity).performClick();
-        shadowOf(Looper.getMainLooper()).idle();
-        AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
-        dialog.getWindow().getDecorView()
-                .findViewById(R.id.session_start_confirm).performClick();
-        shadowOf(Looper.getMainLooper()).idle();
-        return activity;
     }
 
     @Test
-    public void rationaleNotNowMarksAskedWithoutSystemRequest() {
-        ProfilesActivity activity = startFirstProfileSession();
-        AlertDialog rationale = ShadowAlertDialog.getLatestAlertDialog();
-        assertTrue(rationale != null && rationale.isShowing());
-        rationale.getButton(DialogInterface.BUTTON_NEGATIVE).performClick();
-        shadowOf(Looper.getMainLooper()).idle();
-        assertTrue(SessionUi.notificationPermissionAsked(context));
-        assertTrue(shadowOf(activity).getLastRequestedPermission() == null);
-    }
-
-    @Test
-    public void rationaleEnableRequestsNotificationPermission() {
-        ProfilesActivity activity = startFirstProfileSession();
-        AlertDialog rationale = ShadowAlertDialog.getLatestAlertDialog();
-        assertTrue(rationale != null && rationale.isShowing());
-        rationale.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
-        shadowOf(Looper.getMainLooper()).idle();
-        org.robolectric.shadows.ShadowActivity.PermissionsRequest requested =
-                shadowOf(activity).getLastRequestedPermission();
-        assertTrue(requested != null && java.util.Arrays.asList(requested.requestedPermissions)
-                .contains(Manifest.permission.POST_NOTIFICATIONS));
-    }
-
-    @Test
-    public void rejectedBlockerReadFailsClosedWithCardAndHiddenTimers() {
+    public void rejectedBlockerReadFailsClosedWithCard() {
         ProfilesActivity activity = launchProfiles();
         assertEquals(View.GONE,
                 activity.findViewById(R.id.session_card_profiles).getVisibility());
@@ -349,7 +254,6 @@ public class ProfilesSessionStartTest {
             TextView detail = activity.findViewById(R.id.session_profiles_detail);
             assertEquals(activity.getString(R.string.session_op_failed),
                     detail.getText().toString());
-            assertEquals(View.GONE, firstRowTimerButton(activity).getVisibility());
         } finally {
             SessionUi.resetExecutorForTesting();
         }
@@ -377,32 +281,5 @@ public class ProfilesSessionStartTest {
         ProfilesActivity activity = launchProfiles();
         TextView summary = activity.findViewById(R.id.session_profiles_summary);
         assertTrue(summary.getText().toString().contains("partly applied"));
-        assertEquals(View.GONE, firstRowTimerButton(activity).getVisibility());
-    }
-
-    @Test
-    public void exactBlockedDisablesStartUntilInexactChosen() {
-        AlarmManager alarmManager = (AlarmManager)
-                context.getSystemService(Context.ALARM_SERVICE);
-        ShadowAlarmManager shadowAlarmManager = shadowOf(alarmManager);
-        shadowAlarmManager.setCanScheduleExactAlarms(false);
-        try {
-            AlertDialog dialog = openStartDialog();
-            View decor = dialog.getWindow().getDecorView();
-            TextView start = decor.findViewById(R.id.session_start_confirm);
-            assertFalse("Start must be blocked while exact chosen but unavailable",
-                    start.isEnabled());
-            assertEquals(View.VISIBLE,
-                    decor.findViewById(R.id.session_exact_warning).getVisibility());
-
-            ((RadioButton) decor.findViewById(R.id.session_sched_inexact)).performClick();
-            shadowOf(Looper.getMainLooper()).idle();
-            assertTrue("choosing inexact re-enables Start with disclosure",
-                    start.isEnabled());
-            assertEquals(View.VISIBLE,
-                    decor.findViewById(R.id.session_inexact_disclosure).getVisibility());
-        } finally {
-            shadowAlarmManager.setCanScheduleExactAlarms(true);
-        }
     }
 }

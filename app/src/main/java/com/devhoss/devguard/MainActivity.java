@@ -1,9 +1,11 @@
 package com.devhoss.devguard;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.StatusBarManager;
 import android.appwidget.AppWidgetManager;
+import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
@@ -17,8 +19,10 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.net.Uri;
 import android.provider.Settings;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.CompoundButton;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
@@ -26,30 +30,43 @@ import android.widget.RadioGroup;
 import android.widget.Switch;
 import android.widget.TextView;
 
+import com.devhoss.devguard.profiles.Profile;
+import com.devhoss.devguard.profiles.ProfileStore;
 import com.devhoss.devguard.profiles.SessionStore;
+import com.devhoss.devguard.sessions.SchedulingMode;
 import com.devhoss.devguard.sessions.Session;
+import com.devhoss.devguard.sessions.SessionConflictException;
 import com.devhoss.devguard.sessions.SessionActivity;
 import com.devhoss.devguard.sessions.SessionController;
 import com.devhoss.devguard.sessions.SessionRuntime;
 import com.devhoss.devguard.sessions.SessionStatus;
 import com.devhoss.devguard.sessions.SessionUi;
 import com.devhoss.devguard.ui.DgTheme;
+import com.devhoss.devguard.ui.DgTypeface;
 import com.devhoss.devguard.ui.DgUi;
 import com.devhoss.devguard.ui.DialView;
+import com.devhoss.devguard.ui.PanelDrawable;
 import com.devhoss.devguard.ui.RockerSwitchView;
 
 import java.text.SimpleDateFormat;
+import java.util.Collections;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 
 /** DG-01 console: mode LCD, rocker bank, read-only timer instrument and the three device settings. */
 public class MainActivity extends Activity {
+
+    private static final int REQUEST_EXACT_ALARM = 4101;
+    private static final int REQUEST_NOTIFICATIONS = 4102;
 
     private RockerSwitchView swDev;
     private RockerSwitchView swUsb;
     private RockerSwitchView swWifi;
     private TextView modeTitle;
     private TextView modeAction;
+    private TextView btnStartSession;
+    private TextView brandSubtitle;
     private TextView lcdAdbState;
     private TextView lcdSettingsState;
     private TextView lcdTimerState;
@@ -60,6 +77,23 @@ public class MainActivity extends Activity {
     private TextView snapshotStatus;
     private TextView snapshotRestore;
     private LinearLayout permissionCard;
+
+    private ProfileStore profileStore;
+    private List<Profile> profiles = Collections.emptyList();
+    private Profile selectedProfile;
+    private String pendingProfileId;
+    private int selectedMinutes;
+    private boolean sessionStartInFlight;
+    private AlertDialog sessionConfirmDialog;
+    private TextView schedExact;
+    private TextView schedInexact;
+    private TextView schedWarning;
+    private TextView openExactSettings;
+    private TextView inexactDisclosure;
+    private TextView confirmStart;
+    private boolean exactSelected = true;
+    private int confirmMinutes;
+    private Profile confirmProfile;
 
     private boolean binding;
     private boolean receiverRegistered;
@@ -100,9 +134,33 @@ public class MainActivity extends Activity {
         DgTheme.applyToWindow(this);
         setContentView(R.layout.activity_main);
 
+        profileStore = new ProfileStore(this);
+        if (savedInstanceState != null) {
+            pendingProfileId = savedInstanceState.getString("selected_profile_id");
+            selectedMinutes = savedInstanceState.getInt("selected_minutes", 0);
+        }
+
         bindViews();
         bindActions();
+        setDialSelection(selectedMinutes);
         refresh();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putString("selected_profile_id",
+                selectedProfile == null ? null : selectedProfile.id);
+        outState.putInt("selected_minutes", selectedMinutes);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (profileStore != null) {
+            profileStore.close();
+            profileStore = null;
+        }
+        super.onDestroy();
     }
 
     // Pre-API-33 registerReceiver has no exported-flag overload; the broadcast is
@@ -124,6 +182,7 @@ public class MainActivity extends Activity {
             registerReceiver(refreshReceiver, filter);
         }
         receiverRegistered = true;
+        reloadProfiles();
         refresh();
         loadSessionSummary();
     }
@@ -153,6 +212,8 @@ public class MainActivity extends Activity {
         swWifi = findViewById(R.id.sw_wifi);
         modeTitle = findViewById(R.id.mode_title);
         modeAction = findViewById(R.id.mode_action);
+        btnStartSession = findViewById(R.id.btn_start_session);
+        brandSubtitle = findViewById(R.id.brand_subtitle);
         lcdAdbState = findViewById(R.id.lcd_adb_state);
         lcdSettingsState = findViewById(R.id.lcd_settings_state);
         lcdTimerState = findViewById(R.id.lcd_timer_state);
@@ -171,7 +232,8 @@ public class MainActivity extends Activity {
         DgUi.panel(permissionCard);
         DgUi.iconButton(findViewById(R.id.btn_theme));
         DgUi.iconButton(findViewById(R.id.btn_settings));
-        DgUi.hardButton(modeAction, false);
+        DgUi.hardButton(btnStartSession, false);
+        DgUi.softButton(modeAction);
         DgUi.hardButton(findViewById(R.id.btn_copy_command), false);
         DgUi.hardButton(findViewById(R.id.btn_setup), true);
 
@@ -206,8 +268,7 @@ public class MainActivity extends Activity {
         swWifi.setLabel(getString(R.string.dg_rocker_wireless));
         swWifi.setContentDescription(getString(R.string.wifi_title));
 
-        homeDial.setEnabled(false);
-        homeDial.setContentDescription(getString(R.string.dg_timer_locked_desc));
+        homeDial.setEnabled(true);
     }
 
     private void color(int id, int color) {
@@ -220,6 +281,16 @@ public class MainActivity extends Activity {
             int target = DgTheme.isDark(this) ? DgTheme.LIGHT : DgTheme.DARK;
             DgTheme.setMode(this, target);
             recreate();
+        });
+        findViewById(R.id.profile_selector).setOnClickListener(v -> onProfileSelector());
+        btnStartSession.setOnClickListener(v -> onPrimaryAction());
+        homeDial.setListener((index, minutes, fromUser) -> {
+            if (binding) {
+                return;
+            }
+            selectedMinutes = minutes;
+            updateTimerUi();
+            updatePrimaryAction();
         });
 
         RockerSwitchView.OnCheckedChangeListener listener =
@@ -357,13 +428,18 @@ public class MainActivity extends Activity {
         }
         sessionActive = active;
         if (!active) {
-            updateTimerLocked(DevSettings.currentMode(this) != DevSettings.Mode.DEVELOPMENT);
+            onSessionCleared();
             return;
         }
 
-        sessionManage.setVisibility(View.VISIBLE);
+        sessionManage.setVisibility(View.GONE);
         homeDial.setEnabled(false);
         homeDial.setAlpha(1f);
+        View selector = findViewById(R.id.profile_selector);
+        selector.setEnabled(false);
+        selector.setAlpha(0.7f);
+        brandSubtitle.setText(getString(R.string.dg_profile_session,
+                profile != null ? profile : getString(R.string.session_screen_title)));
 
         if (attention) {
             lcdTimerState.setText(R.string.dg_lcd_timer_check);
@@ -371,6 +447,7 @@ public class MainActivity extends Activity {
             timerHint.setText(R.string.dg_timer_attention);
             homeDial.setDetent(0, false);
             homeDial.setContentDescription(getString(R.string.dg_timer_attention));
+            updatePrimaryAction();
             return;
         }
 
@@ -391,18 +468,98 @@ public class MainActivity extends Activity {
         homeDial.setDetent(index, false);
         homeDial.setPointerAngle(DialView.angleForRemaining(minutes));
         homeDial.setContentDescription(getString(R.string.dg_timer_active_desc, shown));
+        updatePrimaryAction();
     }
 
-    private void updateTimerLocked(boolean safeMode) {
+    private void onSessionCleared() {
         sessionActive = false;
-        lcdTimerState.setText(R.string.dg_lcd_timer_locked);
-        timerValue.setText(R.string.dg_timer_locked);
-        timerHint.setText(safeMode
-                ? R.string.dg_timer_hint_safe : R.string.dg_timer_hint_locked);
-        sessionManage.setVisibility(View.GONE);
-        homeDial.setDetent(0, false);
-        homeDial.setEnabled(false);
-        homeDial.setContentDescription(getString(R.string.dg_timer_locked_desc));
+        View selector = findViewById(R.id.profile_selector);
+        selector.setEnabled(true);
+        selector.setAlpha(1f);
+        homeDial.setEnabled(true);
+        homeDial.setAlpha(1f);
+        setDialSelection(selectedMinutes);
+        updateProfileSelector();
+        updateTimerUi();
+        updatePrimaryAction();
+    }
+
+    private void setDialSelection(int minutes) {
+        int index = indexForMinutes(minutes);
+        binding = true;
+        homeDial.setDetent(index, false);
+        binding = false;
+    }
+
+    private int indexForMinutes(int minutes) {
+        int best = 0;
+        for (int i = 1; i < DialView.MINUTES.length; i++) {
+            if (Math.abs(DialView.MINUTES[i] - minutes)
+                    < Math.abs(DialView.MINUTES[best] - minutes)) {
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    private String durationShort(int minutes) {
+        switch (minutes) {
+            case 15: return getString(R.string.dg_timer_15);
+            case 30: return getString(R.string.dg_timer_30);
+            case 60: return getString(R.string.dg_timer_60);
+            case 120: return getString(R.string.dg_timer_120);
+            default: return getString(R.string.dg_timer_off);
+        }
+    }
+
+    private void updateTimerUi() {
+        if (sessionActive) {
+            return;
+        }
+        String label = durationShort(selectedMinutes);
+        timerValue.setText(label);
+        lcdTimerState.setText(selectedMinutes == 0
+                ? getString(R.string.dg_lcd_timer_off)
+                : getString(R.string.dg_lcd_timer_set, label));
+        if (profiles.isEmpty()) {
+            timerHint.setText(R.string.dg_timer_hint_create_profile);
+        } else if (selectedProfile == null) {
+            timerHint.setText(R.string.dg_timer_hint_select_profile);
+        } else if (selectedMinutes == 0) {
+            timerHint.setText(R.string.dg_timer_hint_duration);
+        } else {
+            timerHint.setText(R.string.dg_timer_hint_ready);
+        }
+    }
+
+    private void updatePrimaryAction() {
+        if (btnStartSession == null) {
+            return;
+        }
+        boolean hasPermission = DevSettings.hasPermission(this);
+        int text;
+        boolean enabled = true;
+        if (sessionActive) {
+            text = R.string.dg_open_session_action;
+        } else if (!hasPermission) {
+            text = R.string.dg_action_setup;
+        } else if (profiles.isEmpty()) {
+            text = R.string.dg_open_profiles_action;
+        } else if (selectedProfile == null) {
+            text = R.string.dg_select_profile_action;
+        } else if (sessionStartInFlight) {
+            text = R.string.dg_starting_session;
+            enabled = false;
+        } else if (selectedMinutes <= 0) {
+            text = R.string.dg_start_session;
+            enabled = false;
+        } else {
+            text = R.string.dg_start_session;
+        }
+        btnStartSession.setText(text);
+        btnStartSession.setEnabled(enabled);
+        btnStartSession.setAlpha(enabled ? 1f : 0.55f);
+        DgUi.hardButton(btnStartSession, sessionActive);
     }
 
     private void refresh() {
@@ -438,13 +595,16 @@ public class MainActivity extends Activity {
         lcdSettingsState.setText(getString(
                 R.string.dg_lcd_settings, markDev, markUsb, markWifi));
 
-        if (!hasPermission) {
-            modeAction.setText(R.string.dg_action_setup);
-        } else {
+        modeAction.setVisibility(hasPermission ? View.VISIBLE : View.GONE);
+        if (hasPermission) {
             modeAction.setText(developmentMode
                     ? R.string.dg_action_safe : R.string.dg_action_enter_dev);
+            if (developmentMode) {
+                DgUi.softButton(modeAction);
+            } else {
+                DgUi.hardButton(modeAction, true);
+            }
         }
-        DgUi.hardButton(modeAction, !hasPermission || !developmentMode);
 
         permissionCard.setVisibility(hasPermission ? View.GONE : View.VISIBLE);
 
@@ -465,7 +625,9 @@ public class MainActivity extends Activity {
         }
 
         if (!sessionActive) {
-            updateTimerLocked(!developmentMode);
+            homeDial.setEnabled(true);
+            updateTimerUi();
+            updatePrimaryAction();
         }
     }
 
@@ -473,6 +635,432 @@ public class MainActivity extends Activity {
         String value = new SimpleDateFormat("MMM dd", Locale.getDefault())
                 .format(new Date(millis));
         return value.toUpperCase(Locale.getDefault());
+    }
+
+    // ------------------------------------------------------------ profile and session launch
+
+    private void reloadProfiles() {
+        if (profileStore == null) {
+            profileStore = new ProfileStore(this);
+        }
+        try {
+            profiles = profileStore.listProfiles();
+        } catch (RuntimeException e) {
+            profiles = Collections.emptyList();
+        }
+        String wanted = selectedProfile != null ? selectedProfile.id : pendingProfileId;
+        selectedProfile = null;
+        if (wanted != null) {
+            for (Profile profile : profiles) {
+                if (profile.id.equals(wanted)) {
+                    selectedProfile = profile;
+                    break;
+                }
+            }
+        }
+        if (selectedProfile == null && profiles.size() == 1) {
+            selectedProfile = profiles.get(0);
+        }
+        pendingProfileId = null;
+        updateProfileSelector();
+        updatePrimaryAction();
+    }
+
+    private void updateProfileSelector() {
+        if (brandSubtitle == null || sessionActive) {
+            return;
+        }
+        View selector = findViewById(R.id.profile_selector);
+        if (profiles.isEmpty()) {
+            brandSubtitle.setText(R.string.dg_profile_none);
+            selector.setContentDescription(getString(R.string.dg_profile_no_profiles_desc));
+        } else if (selectedProfile == null) {
+            brandSubtitle.setText(R.string.dg_profile_select);
+            selector.setContentDescription(getString(R.string.dg_profile_selector_none_desc));
+        } else {
+            brandSubtitle.setText(getString(
+                    R.string.dg_profile_selected, selectedProfile.name));
+            selector.setContentDescription(getString(
+                    R.string.dg_profile_selector_desc, selectedProfile.name));
+        }
+    }
+
+    private void onProfileSelector() {
+        if (sessionActive) {
+            startActivity(new Intent(this, SessionActivity.class));
+            return;
+        }
+        if (profiles.isEmpty()) {
+            openProfiles();
+            return;
+        }
+        showProfilePicker();
+    }
+
+    private void showProfilePicker() {
+        View content = getLayoutInflater().inflate(R.layout.dialog_profile_picker, null);
+        content.setBackground(new PanelDrawable(this, false));
+        tintAllText(content, DgTheme.get(this).ink);
+        LinearLayout list = content.findViewById(R.id.profile_picker_list);
+        TextView hint = content.findViewById(R.id.profile_picker_hint);
+        hint.setVisibility(profiles.isEmpty() ? View.VISIBLE : View.GONE);
+        hint.setTextColor(DgTheme.get(this).muted);
+        DgUi.hardButton(content.findViewById(R.id.profile_picker_manage), true);
+
+        final AlertDialog[] dialogHolder = new AlertDialog[1];
+        for (Profile profile : profiles) {
+            TextView row = new TextView(this);
+            row.setText(profile.name);
+            row.setTextSize(13);
+            row.setTypeface(DgTypeface.monoBold(this));
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setPadding(Ui.dp(this, 14), 0, Ui.dp(this, 14), 0);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 52));
+            params.bottomMargin = Ui.dp(this, 8);
+            row.setLayoutParams(params);
+            if (selectedProfile != null && selectedProfile.id.equals(profile.id)) {
+                DgUi.hardButton(row, true);
+            } else {
+                DgUi.softButton(row);
+            }
+            row.setContentDescription(profile.name);
+            row.setOnClickListener(v -> {
+                selectedProfile = profile;
+                updateProfileSelector();
+                updatePrimaryAction();
+                dialogHolder[0].dismiss();
+            });
+            list.addView(row);
+        }
+
+        AlertDialog dialog = Ui.dialog(this).setView(content).create();
+        dialogHolder[0] = dialog;
+        content.findViewById(R.id.profile_picker_manage).setOnClickListener(v -> {
+            dialog.dismiss();
+            openProfiles();
+        });
+        content.findViewById(R.id.profile_picker_cancel).setOnClickListener(v -> dialog.dismiss());
+        dialog.show();
+    }
+
+    private void openProfiles() {
+        startActivity(new Intent(this, com.devhoss.devguard.profiles.ProfilesActivity.class));
+    }
+
+    private void onPrimaryAction() {
+        if (sessionStartInFlight) {
+            return;
+        }
+        if (sessionActive) {
+            startActivity(new Intent(this, SessionActivity.class));
+            return;
+        }
+        if (!DevSettings.hasPermission(this)) {
+            openSetup();
+            return;
+        }
+        if (profiles.isEmpty()) {
+            openProfiles();
+            return;
+        }
+        if (selectedProfile == null) {
+            showProfilePicker();
+            return;
+        }
+        if (selectedMinutes <= 0) {
+            Ui.toast(this, getString(R.string.dg_timer_hint_duration));
+            return;
+        }
+        showStartSessionDialog();
+    }
+
+    private void showStartSessionDialog() {
+        if (selectedProfile == null || selectedMinutes <= 0) {
+            return;
+        }
+        confirmProfile = selectedProfile;
+        confirmMinutes = selectedMinutes;
+        View content = getLayoutInflater().inflate(R.layout.dialog_session_confirm, null);
+        content.setBackground(new PanelDrawable(this, false));
+        tintAllText(content, DgTheme.get(this).ink);
+
+        ((TextView) content.findViewById(R.id.confirm_profile_name)).setText(confirmProfile.name);
+        ((TextView) content.findViewById(R.id.confirm_duration))
+                .setText(durationShort(confirmMinutes));
+
+        schedExact = content.findViewById(R.id.sched_exact);
+        schedInexact = content.findViewById(R.id.sched_inexact);
+        schedWarning = content.findViewById(R.id.sched_warning);
+        openExactSettings = content.findViewById(R.id.open_exact_settings);
+        inexactDisclosure = content.findViewById(R.id.inexact_disclosure);
+        confirmStart = content.findViewById(R.id.confirm_start);
+        DgUi.hardButton(confirmStart, true);
+        DgUi.softButton(content.findViewById(R.id.confirm_cancel));
+        schedWarning.setTextColor(DgTheme.DANGER);
+        openExactSettings.setTextColor(DgTheme.accentText(this));
+        inexactDisclosure.setTextColor(DgTheme.get(this).muted);
+        exactSelected = SessionUi.canScheduleExactAlarms(this);
+
+        schedExact.setOnClickListener(v -> {
+            exactSelected = true;
+            updateStartDialogState();
+        });
+        schedInexact.setOnClickListener(v -> {
+            exactSelected = false;
+            updateStartDialogState();
+        });
+        openExactSettings.setOnClickListener(v -> openExactAlarmSettings());
+        content.findViewById(R.id.confirm_cancel).setOnClickListener(v -> {
+            if (sessionConfirmDialog != null) {
+                sessionConfirmDialog.dismiss();
+                sessionConfirmDialog = null;
+            }
+        });
+        confirmStart.setOnClickListener(v -> {
+            if (sessionStartInFlight) {
+                return;
+            }
+            if (exactSelected && !SessionUi.canScheduleExactAlarms(this)) {
+                return;
+            }
+            SchedulingMode mode = exactSelected ? SchedulingMode.EXACT : SchedulingMode.INEXACT;
+            if (sessionConfirmDialog != null) {
+                sessionConfirmDialog.dismiss();
+                sessionConfirmDialog = null;
+            }
+            startSessionInBackground(confirmProfile, confirmMinutes * 60_000L, mode);
+        });
+
+        sessionConfirmDialog = Ui.dialog(this).setView(content).create();
+        updateStartDialogState();
+        sessionConfirmDialog.show();
+    }
+
+    private void updateStartDialogState() {
+        if (schedExact == null) {
+            return;
+        }
+        boolean exactAvailable = SessionUi.canScheduleExactAlarms(this);
+        boolean blocked = exactSelected && !exactAvailable;
+        if (exactSelected) {
+            DgUi.hardButton(schedExact, true);
+            DgUi.softButton(schedInexact);
+        } else {
+            DgUi.softButton(schedExact);
+            DgUi.hardButton(schedInexact, true);
+        }
+        schedWarning.setVisibility(blocked ? View.VISIBLE : View.GONE);
+        openExactSettings.setVisibility(blocked ? View.VISIBLE : View.GONE);
+        inexactDisclosure.setVisibility(
+                !exactSelected || blocked ? View.VISIBLE : View.GONE);
+        confirmStart.setEnabled(!blocked);
+        confirmStart.setAlpha(blocked ? 0.5f : 1f);
+    }
+
+    private void tintAllText(View view, int color) {
+        if (view instanceof TextView) {
+            ((TextView) view).setTextColor(color);
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                tintAllText(group.getChildAt(i), color);
+            }
+        }
+    }
+
+    private void openExactAlarmSettings() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            return;
+        }
+        Uri packageUri = Uri.parse("package:" + getPackageName());
+        try {
+            startActivityForResult(
+                    new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, packageUri),
+                    REQUEST_EXACT_ALARM);
+        } catch (ActivityNotFoundException e) {
+            try {
+                startActivityForResult(
+                        new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri),
+                        REQUEST_EXACT_ALARM);
+            } catch (ActivityNotFoundException ignored) {
+                // No settings surface on this device; the exact choice stays blocked.
+            }
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_EXACT_ALARM
+                && sessionConfirmDialog != null && sessionConfirmDialog.isShowing()) {
+            updateStartDialogState();
+        }
+    }
+
+    private void startSessionInBackground(Profile profile, long durationMs, SchedulingMode mode) {
+        sessionStartInFlight = true;
+        updatePrimaryAction();
+        boolean queued = SessionUi.submit(() -> {
+            Session started = null;
+            RuntimeException failure = null;
+            SessionController controller = SessionRuntime.controller(this);
+            try {
+                started = controller.startSession(profile, durationMs, mode);
+            } catch (RuntimeException e) {
+                failure = e;
+            } finally {
+                controller.close();
+            }
+            final Session startedSession = started;
+            final RuntimeException error = failure;
+            runOnUiThread(() -> {
+                sessionStartInFlight = false;
+                if (error == null) {
+                    RefreshCenter.refreshAll(this);
+                    Ui.toast(this, getString(R.string.session_started_toast));
+                    selectedMinutes = 0;
+                    setDialSelection(0);
+                    updateTimerUi();
+                    maybeRequestNotificationPermission();
+                    startActivity(new Intent(this, SessionActivity.class));
+                } else if (error instanceof SessionConflictException) {
+                    showSessionConflictDialog();
+                } else if (error instanceof SessionController.UnknownOriginalValueException) {
+                    showStartFailure(getString(R.string.session_start_unknown_original,
+                            com.devhoss.devguard.profiles.ProfileUi.label(this,
+                                    ((SessionController.UnknownOriginalValueException) error)
+                                            .settingId)));
+                } else if (error instanceof SessionController.SessionDriftException) {
+                    showStartFailure(getString(R.string.session_start_drift));
+                } else if (error instanceof SessionController.SessionSchedulingException) {
+                    showStartFailure(getString(R.string.session_start_scheduling_failed));
+                } else {
+                    String message = error.getMessage();
+                    showStartFailure(message == null || message.isEmpty()
+                            ? getString(R.string.session_op_failed) : message);
+                }
+                updatePrimaryAction();
+            });
+        });
+        if (!queued) {
+            sessionStartInFlight = false;
+            showStartFailure(getString(R.string.session_op_failed));
+            updatePrimaryAction();
+        }
+    }
+
+    private void showStartFailure(String message) {
+        showConsoleMessage(R.string.session_start_failed_title, message,
+                android.R.string.ok, null, 0, null);
+    }
+
+    private void showSessionConflictDialog() {
+        showConsoleMessage(R.string.session_start_conflict_title,
+                getString(R.string.session_start_conflict_body),
+                R.string.session_open_action,
+                () -> startActivity(new Intent(this, SessionActivity.class)),
+                0, null);
+    }
+
+    private void showConsoleMessage(
+            int titleRes, CharSequence message,
+            int positiveRes, Runnable positive,
+            int negativeRes, Runnable negative) {
+        DgTheme.Tokens t = DgTheme.get(this);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(Ui.dp(this, 20), Ui.dp(this, 20), Ui.dp(this, 20), Ui.dp(this, 16));
+        content.setBackground(new PanelDrawable(this, false));
+
+        TextView title = new TextView(this);
+        title.setTextAppearance(R.style.DgText_Label);
+        title.setText(titleRes);
+        title.setTextColor(t.ink);
+        content.addView(title);
+
+        TextView body = new TextView(this);
+        body.setTextAppearance(R.style.DgText_Hint);
+        body.setText(message);
+        body.setTextColor(t.muted);
+        LinearLayout.LayoutParams bodyParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        bodyParams.topMargin = Ui.dp(this, 8);
+        content.addView(body, bodyParams);
+
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams buttonsParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 48));
+        buttonsParams.topMargin = Ui.dp(this, 14);
+        content.addView(buttons, buttonsParams);
+
+        final AlertDialog[] holder = new AlertDialog[1];
+        if (negativeRes != 0) {
+            TextView no = new TextView(this);
+            no.setTextAppearance(R.style.DgText_HardButton_Small);
+            no.setText(negativeRes);
+            no.setGravity(android.view.Gravity.CENTER);
+            DgUi.softButton(no);
+            no.setOnClickListener(v -> {
+                holder[0].dismiss();
+                if (negative != null) negative.run();
+            });
+            buttons.addView(no, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        }
+
+        TextView yes = new TextView(this);
+        yes.setTextAppearance(R.style.DgText_HardButton_Small);
+        yes.setText(positiveRes);
+        yes.setGravity(android.view.Gravity.CENTER);
+        DgUi.hardButton(yes, true);
+        yes.setOnClickListener(v -> {
+            holder[0].dismiss();
+            if (positive != null) positive.run();
+        });
+        LinearLayout.LayoutParams yesParams = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.MATCH_PARENT, 1.4f);
+        if (negativeRes != 0) {
+            yesParams.leftMargin = Ui.dp(this, 8);
+        }
+        buttons.addView(yes, yesParams);
+
+        AlertDialog dialog = Ui.dialog(this).setView(content).create();
+        holder[0] = dialog;
+        dialog.show();
+    }
+
+    private void maybeRequestNotificationPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            return;
+        }
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                == PackageManager.PERMISSION_GRANTED) {
+            return;
+        }
+        if (SessionUi.notificationPermissionAsked(this)) {
+            return;
+        }
+        new AlertDialog.Builder(this, R.style.AppTheme_Dialog)
+                .setTitle(R.string.session_notif_rationale_title)
+                .setMessage(R.string.session_notif_rationale_body)
+                .setNegativeButton(R.string.session_notif_not_now,
+                        (dialog, which) -> SessionUi.markNotificationPermissionAsked(this))
+                .setPositiveButton(R.string.session_notif_enable,
+                        (dialog, which) -> requestPermissions(
+                                new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                                REQUEST_NOTIFICATIONS))
+                .show();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(
+            int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQUEST_NOTIFICATIONS) {
+            SessionUi.markNotificationPermissionAsked(this);
+        }
     }
 
     private void copyCommand() {
@@ -571,9 +1159,8 @@ public class MainActivity extends Activity {
 
         if (snapshot != null) {
             state.setText(R.string.snapshot_saved);
-            detail.setText(getString(R.string.snapshot_saved_at,
-                    Ui.timestamp(this, snapshot.timestamp))
-                    + " · " + getString(R.string.snapshot_version, snapshot.version));
+            detail.setText(getString(R.string.dg_snapshot_summary,
+                    Ui.timestamp(this, snapshot.timestamp), snapshot.version));
             forget.setVisibility(View.VISIBLE);
         } else {
             state.setText(R.string.snapshot_none);

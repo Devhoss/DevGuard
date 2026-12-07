@@ -45,4 +45,9 @@ public final class DgUi {
         view.setBackground(HardButton.create(view.getContext(), accent));
         view.setTextColor(HardButton.textColor(view.getContext(), accent));
     }
+
+    public static void softButton(TextView view) {
+        view.setBackground(HardButton.createSecondary(view.getContext()));
+        view.setTextColor(HardButton.secondaryTextColor(view.getContext()));
+    }
 }
