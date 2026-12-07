@@ -311,4 +311,41 @@
     <string name="session_dashboard_active_partial">%1$s (partly applied) · %2$s left</string>
     <string name="session_profiles_blocked_active">A timed session is running. End it before starting another.</string>
     <string name="session_profiles_blocked_review">A session needs review before a new one can start.</string>
+
+    <!-- DG-01 console copy -->
+    <string name="dg_brand_subtitle">DG-01 · ANDROID DEV CONTROL</string>
+    <string name="dg_lcd_mode">MODE</string>
+    <string name="dg_lcd_adb_ready">● ADB READY</string>
+    <string name="dg_lcd_adb_closed">ADB CLOSED</string>
+    <string name="dg_mode_dev">DEV MODE_</string>
+    <string name="dg_mode_safe">SAFE_</string>
+    <string name="dg_lcd_settings">DEV %1$s  USB %2$s  WIFI %3$s</string>
+    <string name="dg_lcd_timer_locked">TIMER LOCKED</string>
+    <string name="dg_lcd_timer_remaining">TIMER %1$s</string>
+    <string name="dg_lcd_timer_check">TIMER CHECK</string>
+    <string name="dg_timer_label">TIMER</string>
+    <string name="dg_timer_locked">LOCKED</string>
+    <string name="dg_timer_check">CHECK</string>
+    <string name="dg_timer_hint_locked">Start a session from Profiles</string>
+    <string name="dg_timer_hint_safe">Enter dev mode to use the timer</string>
+    <string name="dg_timer_hint_active">%1$s · read-only</string>
+    <string name="dg_timer_attention">Session needs review</string>
+    <string name="dg_timer_manage">MANAGE SESSION</string>
+    <string name="dg_timer_locked_desc">Timer locked. Start a session from Profiles.</string>
+    <string name="dg_timer_active_desc">Session timer, read-only. %1$s remaining.</string>
+    <string name="dg_action_safe">ACTIVATE SAFE MODE</string>
+    <string name="dg_action_enter_dev">ENTER DEV MODE</string>
+    <string name="dg_action_setup">SET UP ADB</string>
+    <string name="dg_footer_profiles">PROFILES ›</string>
+    <string name="dg_footer_restore">RESTORE</string>
+    <string name="dg_footer_snapshot">SNAPSHOT v%1$d · %2$s</string>
+    <string name="dg_footer_snapshot_ready">SNAPSHOT v%1$d READY</string>
+    <string name="dg_footer_snapshot_none">SNAPSHOT NONE</string>
+    <string name="dg_rocker_dev">DEV OPT</string>
+    <string name="dg_rocker_usb">USB</string>
+    <string name="dg_rocker_wireless">WIRELESS</string>
+    <string name="dg_theme_toggle">Switch light or dark appearance</string>
+    <string name="dg_settings">Settings</string>
+    <string name="dg_permission_title">ADB PERMISSION REQUIRED</string>
+
 </resources>

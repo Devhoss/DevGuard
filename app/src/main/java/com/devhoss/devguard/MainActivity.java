@@ -10,6 +10,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
 import android.database.ContentObserver;
 import android.graphics.drawable.Icon;
 import android.os.Build;
@@ -19,7 +20,7 @@ import android.os.Looper;
 import android.provider.Settings;
 import android.view.View;
 import android.widget.CompoundButton;
-import android.widget.ImageView;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.RadioGroup;
 import android.widget.Switch;
@@ -32,32 +33,37 @@ import com.devhoss.devguard.sessions.SessionController;
 import com.devhoss.devguard.sessions.SessionRuntime;
 import com.devhoss.devguard.sessions.SessionStatus;
 import com.devhoss.devguard.sessions.SessionUi;
+import com.devhoss.devguard.ui.DgTheme;
+import com.devhoss.devguard.ui.DgUi;
+import com.devhoss.devguard.ui.DialView;
+import com.devhoss.devguard.ui.RockerSwitchView;
 
-/** Dashboard: current mode, the three settings, the saved configuration and setup. */
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+
+/** DG-01 console: mode LCD, rocker bank, read-only timer instrument and the three device settings. */
 public class MainActivity extends Activity {
 
-    private Switch swDev;
-    private Switch swUsb;
-    private Switch swWifi;
-    private TextView statusDev;
-    private TextView statusUsb;
-    private TextView statusWifi;
+    private RockerSwitchView swDev;
+    private RockerSwitchView swUsb;
+    private RockerSwitchView swWifi;
     private TextView modeTitle;
-    private TextView modeDesc;
     private TextView modeAction;
+    private TextView lcdAdbState;
+    private TextView lcdSettingsState;
+    private TextView lcdTimerState;
+    private TextView timerValue;
+    private TextView timerHint;
+    private TextView sessionManage;
+    private DialView homeDial;
     private TextView snapshotStatus;
-    private TextView snapshotDesc;
-    private TextView snapshotTime;
     private TextView snapshotRestore;
-    private TextView sessionSummary;
-    private View sessionDashboardSection;
     private LinearLayout permissionCard;
-    private View rowDev;
-    private View rowUsb;
-    private View rowWifi;
 
     private boolean binding;
     private boolean receiverRegistered;
+    private boolean sessionActive;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable refreshRunnable = new Runnable() {
@@ -91,18 +97,20 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setTheme(R.style.AppTheme);
+        DgTheme.applyToWindow(this);
         setContentView(R.layout.activity_main);
-        ThemeHelper.applySystemBarIcons(this);
 
         bindViews();
         bindActions();
         refresh();
     }
 
+    // Pre-API-33 registerReceiver has no exported-flag overload; the broadcast is
+    // package-scoped (setPackage by RefreshCenter) either way.
+    @SuppressWarnings("UnspecifiedRegisterReceiverFlag")
     @Override
     protected void onResume() {
         super.onResume();
-        ThemeHelper.applySystemBarIcons(this);
         // Keep home-screen widgets truthful whenever the app comes back to the front.
         Widgets.updateAll(this);
         for (String key : DevSettings.ALL_KEYS) {
@@ -143,146 +151,133 @@ public class MainActivity extends Activity {
         swDev = findViewById(R.id.sw_dev);
         swUsb = findViewById(R.id.sw_usb);
         swWifi = findViewById(R.id.sw_wifi);
-        statusDev = findViewById(R.id.status_dev);
-        statusUsb = findViewById(R.id.status_usb);
-        statusWifi = findViewById(R.id.status_wifi);
         modeTitle = findViewById(R.id.mode_title);
-        modeDesc = findViewById(R.id.mode_desc);
         modeAction = findViewById(R.id.mode_action);
+        lcdAdbState = findViewById(R.id.lcd_adb_state);
+        lcdSettingsState = findViewById(R.id.lcd_settings_state);
+        lcdTimerState = findViewById(R.id.lcd_timer_state);
+        timerValue = findViewById(R.id.timer_value);
+        timerHint = findViewById(R.id.timer_hint);
+        sessionManage = findViewById(R.id.btn_session_manage);
+        homeDial = findViewById(R.id.home_dial);
         snapshotStatus = findViewById(R.id.snapshot_status);
-        snapshotDesc = findViewById(R.id.snapshot_desc);
-        snapshotTime = findViewById(R.id.snapshot_time);
         snapshotRestore = findViewById(R.id.snapshot_restore);
-        sessionSummary = findViewById(R.id.session_summary);
-        sessionDashboardSection = findViewById(R.id.session_dashboard_section);
         permissionCard = findViewById(R.id.permission_card);
-        rowDev = findViewById(R.id.row_dev);
-        rowUsb = findViewById(R.id.row_usb);
-        rowWifi = findViewById(R.id.row_wifi);
+
+        DgUi.root(findViewById(R.id.root));
+        DgUi.lcd(findViewById(R.id.lcd_screen));
+        DgUi.panel(findViewById(R.id.switch_panel), true);
+        DgUi.panel(findViewById(R.id.timer_panel), true);
+        DgUi.panel(permissionCard);
+        DgUi.iconButton(findViewById(R.id.btn_theme));
+        DgUi.iconButton(findViewById(R.id.btn_settings));
+        DgUi.hardButton(modeAction, false);
+        DgUi.hardButton(findViewById(R.id.btn_copy_command), false);
+        DgUi.hardButton(findViewById(R.id.btn_setup), true);
+
+        DgTheme.Tokens t = DgTheme.get(this);
+        int accentText = DgTheme.accentText(this);
+        ((ImageButton) findViewById(R.id.btn_theme)).setImageTintList(
+                ColorStateList.valueOf(t.ink));
+        ((ImageButton) findViewById(R.id.btn_settings)).setImageTintList(
+                ColorStateList.valueOf(t.ink));
+
+        color(R.id.brand_title, t.ink);
+        color(R.id.brand_subtitle, t.muted);
+        color(R.id.lcd_mode_label, t.lcdInk);
+        color(R.id.lcd_adb_state, t.lcdInk);
+        color(R.id.mode_title, t.lcdInk);
+        color(R.id.lcd_settings_state, t.lcdInk);
+        color(R.id.lcd_timer_state, t.lcdInk);
+        color(R.id.timer_label, t.muted);
+        color(R.id.timer_value, t.ink);
+        color(R.id.timer_hint, t.muted);
+        color(R.id.btn_session_manage, accentText);
+        color(R.id.snapshot_status, t.muted);
+        color(R.id.snapshot_restore, accentText);
+        color(R.id.btn_profiles, t.ink);
+        color(R.id.permission_title, DgTheme.DANGER);
+        color(R.id.permission_body, t.muted);
+
+        swDev.setLabel(getString(R.string.dg_rocker_dev));
+        swDev.setContentDescription(getString(R.string.dev_options_title));
+        swUsb.setLabel(getString(R.string.dg_rocker_usb));
+        swUsb.setContentDescription(getString(R.string.usb_title));
+        swWifi.setLabel(getString(R.string.dg_rocker_wireless));
+        swWifi.setContentDescription(getString(R.string.wifi_title));
+
+        homeDial.setEnabled(false);
+        homeDial.setContentDescription(getString(R.string.dg_timer_locked_desc));
+    }
+
+    private void color(int id, int color) {
+        ((TextView) findViewById(id)).setTextColor(color);
     }
 
     private void bindActions() {
-        findViewById(R.id.btn_settings).setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                showSettings();
-            }
+        findViewById(R.id.btn_settings).setOnClickListener(v -> showSettings());
+        findViewById(R.id.btn_theme).setOnClickListener(v -> {
+            int target = DgTheme.isDark(this) ? DgTheme.LIGHT : DgTheme.DARK;
+            DgTheme.setMode(this, target);
+            recreate();
         });
 
-        CompoundButton.OnCheckedChangeListener listener =
-                new CompoundButton.OnCheckedChangeListener() {
-                    @Override
-                    public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
-                        if (binding) {
-                            return;
-                        }
-                        String key;
-                        if (buttonView.getId() == R.id.sw_dev) {
-                            key = DevSettings.KEY_DEV_OPTIONS;
-                        } else if (buttonView.getId() == R.id.sw_usb) {
-                            key = DevSettings.KEY_USB;
-                        } else {
-                            key = DevSettings.KEY_WIRELESS;
-                        }
-                        applySetting(key, isChecked);
+        RockerSwitchView.OnCheckedChangeListener listener =
+                (buttonView, isChecked) -> {
+                    if (binding) {
+                        return;
                     }
+                    String key;
+                    if (buttonView.getId() == R.id.sw_dev) {
+                        key = DevSettings.KEY_DEV_OPTIONS;
+                    } else if (buttonView.getId() == R.id.sw_usb) {
+                        key = DevSettings.KEY_USB;
+                    } else {
+                        key = DevSettings.KEY_WIRELESS;
+                    }
+                    applySetting(key, isChecked);
                 };
         swDev.setOnCheckedChangeListener(listener);
         swUsb.setOnCheckedChangeListener(listener);
         swWifi.setOnCheckedChangeListener(listener);
 
-        rowDev.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                toggleFromRow(DevSettings.KEY_DEV_OPTIONS, swDev);
-            }
-        });
-        rowUsb.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                toggleFromRow(DevSettings.KEY_USB, swUsb);
-            }
-        });
-        rowWifi.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (!DevSettings.supportsWireless()) {
-                    Ui.toast(MainActivity.this, getString(R.string.wifi_requires_android11));
-                    return;
-                }
-                toggleFromRow(DevSettings.KEY_WIRELESS, swWifi);
-            }
-        });
-
-        modeAction.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (!DevSettings.hasPermission(MainActivity.this)) {
-                    openSetup();
-                    return;
-                }
-                if (modeAction.getTag() != null) {
-                    return;
-                }
-                modeAction.setTag(Boolean.TRUE);
-                modeAction.setAlpha(0.65f);
-                ModeController.Outcome outcome =
-                        DevSettings.currentMode(MainActivity.this) == DevSettings.Mode.DEVELOPMENT
-                                ? ModeController.activateSafeMode(MainActivity.this)
-                                : ModeController.restoreDevelopmentMode(MainActivity.this);
-                modeAction.setAlpha(1f);
-                modeAction.setTag(null);
-                if (outcome.message != null) {
-                    Ui.toast(MainActivity.this, outcome.message);
-                }
-                refresh();
-            }
-        });
-
-        snapshotRestore.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                ModeController.Outcome outcome = ModeController.restoreDevelopmentMode(MainActivity.this);
-                if (outcome.message != null) {
-                    Ui.toast(MainActivity.this, outcome.message);
-                }
-                refresh();
-            }
-        });
-        findViewById(R.id.snapshot_manage).setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                showSnapshotDialog();
-            }
-        });
-
-        findViewById(R.id.btn_session_manage).setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                startActivity(new Intent(MainActivity.this, SessionActivity.class));
-            }
-        });
-
-        findViewById(R.id.btn_profiles).setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                startActivity(new Intent(MainActivity.this,
-                        com.devhoss.devguard.profiles.ProfilesActivity.class));
-            }
-        });
-
-        findViewById(R.id.btn_copy_command).setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                copyCommand();
-            }
-        });
-        findViewById(R.id.btn_setup).setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
+        modeAction.setOnClickListener(v -> {
+            if (!DevSettings.hasPermission(MainActivity.this)) {
                 openSetup();
+                return;
             }
+            if (modeAction.getTag() != null) {
+                return;
+            }
+            modeAction.setTag(Boolean.TRUE);
+            modeAction.setAlpha(0.65f);
+            ModeController.Outcome outcome =
+                    DevSettings.currentMode(MainActivity.this) == DevSettings.Mode.DEVELOPMENT
+                            ? ModeController.activateSafeMode(MainActivity.this)
+                            : ModeController.restoreDevelopmentMode(MainActivity.this);
+            modeAction.setAlpha(1f);
+            modeAction.setTag(null);
+            if (outcome.message != null) {
+                Ui.toast(MainActivity.this, outcome.message);
+            }
+            refresh();
         });
+
+        snapshotRestore.setOnClickListener(v -> {
+            ModeController.Outcome outcome = ModeController.restoreDevelopmentMode(MainActivity.this);
+            if (outcome.message != null) {
+                Ui.toast(MainActivity.this, outcome.message);
+            }
+            refresh();
+        });
+        snapshotStatus.setOnClickListener(v -> showSnapshotDialog());
+        sessionManage.setOnClickListener(v ->
+                startActivity(new Intent(MainActivity.this, SessionActivity.class)));
+        findViewById(R.id.btn_profiles).setOnClickListener(v ->
+                startActivity(new Intent(MainActivity.this,
+                        com.devhoss.devguard.profiles.ProfilesActivity.class)));
+        findViewById(R.id.btn_copy_command).setOnClickListener(v -> copyCommand());
+        findViewById(R.id.btn_setup).setOnClickListener(v -> openSetup());
     }
 
     private void applySetting(String key, boolean desired) {
@@ -293,26 +288,21 @@ public class MainActivity extends Activity {
         refresh();
     }
 
-    private void toggleFromRow(String key, Switch toggle) {
-        if (!DevSettings.hasPermission(this)) {
-            openSetup();
-            return;
-        }
-        toggle.setChecked(!toggle.isChecked());
-    }
-
     /**
-     * Read-only timed-session summary for the dashboard. Reconciles on a background
-     * thread first (an overdue or interrupted restore settles here even if the session
-     * screen was never opened), then reads the blocking session from the store.
+     * Read-only timed-session summary for the console. Reconciles on a background
+     * thread first, then reads the blocking session from the store. The dial only
+     * mirrors the shared controller; it never starts or changes a session.
      */
     private void loadSessionSummary() {
-        if (sessionSummary == null) {
+        if (timerValue == null) {
             return;
         }
         boolean queued = SessionUi.submit(() -> {
-            String text = getString(R.string.session_dashboard_none);
-            boolean showSection = false;
+            boolean active = false;
+            boolean attention = false;
+            String remaining = null;
+            String profile = null;
+            float remainingMinutes = 0f;
             SessionController controller = SessionRuntime.controller(this);
             try {
                 controller.reconcileOnLaunch();
@@ -320,51 +310,99 @@ public class MainActivity extends Activity {
                 try {
                     String blockingId = store.findBlockingSessionId();
                     if (blockingId != null) {
-                        showSection = true;
+                        active = true;
                         Session session = store.getSession(blockingId);
                         if (session == null) {
-                            text = getString(R.string.session_dashboard_attention,
-                                    getString(R.string.session_screen_title));
-                        } else if (session.status == SessionStatus.ACTIVE) {
-                            text = getString(R.string.session_dashboard_remaining,
-                                    session.profileName,
-                                    SessionUi.formatRemaining(controller.remainingMs(session)));
-                        } else if (session.status == SessionStatus.ACTIVE_PARTIAL) {
-                            text = getString(R.string.session_dashboard_active_partial,
-                                    session.profileName,
-                                    SessionUi.formatRemaining(controller.remainingMs(session)));
+                            attention = true;
+                        } else if (session.status == SessionStatus.ACTIVE
+                                || session.status == SessionStatus.ACTIVE_PARTIAL) {
+                            long ms = controller.remainingMs(session);
+                            remaining = SessionUi.formatRemaining(ms);
+                            remainingMinutes = ms / 60000f;
+                            profile = session.profileName;
                         } else {
-                            text = getString(R.string.session_dashboard_attention,
-                                    session.profileName);
+                            attention = true;
+                            profile = session.profileName;
                         }
                     }
                 } finally {
                     store.close();
                 }
             } catch (RuntimeException ignored) {
-                showSection = true;
-                text = getString(R.string.session_dashboard_attention,
-                        getString(R.string.session_screen_title));
+                active = true;
+                attention = true;
             } finally {
                 controller.close();
             }
-            final String summary = text;
-            final boolean show = showSection;
+            final boolean isActive = active;
+            final boolean needsAttention = attention;
+            final String remainingText = remaining;
+            final String profileName = profile;
+            final float minutes = remainingMinutes;
             runOnUiThread(() -> {
-                if (!isFinishing() && sessionSummary != null) {
-                    sessionDashboardSection.setVisibility(show ? View.VISIBLE : View.GONE);
-                    sessionSummary.setText(summary);
+                if (!isFinishing()) {
+                    applySessionState(isActive, needsAttention, remainingText, profileName, minutes);
                 }
             });
         });
         if (!queued) {
-            runOnUiThread(() -> {
-                if (!isFinishing() && sessionSummary != null) {
-                    sessionDashboardSection.setVisibility(View.VISIBLE);
-                    sessionSummary.setText(R.string.session_op_failed);
-                }
-            });
+            applySessionState(true, true, null, null, 0f);
         }
+    }
+
+    private void applySessionState(
+            boolean active, boolean attention, String remaining, String profile, float minutes) {
+        if (isFinishing()) {
+            return;
+        }
+        sessionActive = active;
+        if (!active) {
+            updateTimerLocked(DevSettings.currentMode(this) != DevSettings.Mode.DEVELOPMENT);
+            return;
+        }
+
+        sessionManage.setVisibility(View.VISIBLE);
+        homeDial.setEnabled(false);
+        homeDial.setAlpha(1f);
+
+        if (attention) {
+            lcdTimerState.setText(R.string.dg_lcd_timer_check);
+            timerValue.setText(R.string.dg_timer_check);
+            timerHint.setText(R.string.dg_timer_attention);
+            homeDial.setDetent(0, false);
+            homeDial.setContentDescription(getString(R.string.dg_timer_attention));
+            return;
+        }
+
+        String shown = remaining != null ? remaining : getString(R.string.dg_timer_check);
+        lcdTimerState.setText(getString(R.string.dg_lcd_timer_remaining, shown));
+        timerValue.setText(shown);
+        timerHint.setText(getString(R.string.dg_timer_hint_active,
+                profile != null ? profile : getString(R.string.session_screen_title)));
+
+        int index = 0;
+        for (int i = 1; i < DialView.MINUTES.length; i++) {
+            if (minutes <= DialView.MINUTES[i]) {
+                index = i;
+                break;
+            }
+            index = i;
+        }
+        homeDial.setDetent(index, false);
+        homeDial.setPointerAngle(DialView.angleForRemaining(minutes));
+        homeDial.setContentDescription(getString(R.string.dg_timer_active_desc, shown));
+    }
+
+    private void updateTimerLocked(boolean safeMode) {
+        sessionActive = false;
+        lcdTimerState.setText(R.string.dg_lcd_timer_locked);
+        timerValue.setText(R.string.dg_timer_locked);
+        timerHint.setText(safeMode
+                ? R.string.dg_timer_hint_safe : R.string.dg_timer_hint_locked);
+        sessionManage.setVisibility(View.GONE);
+        homeDial.setDetent(0, false);
+        homeDial.setEnabled(false);
+        homeDial.setContentDescription(getString(R.string.dg_timer_locked_desc));
     }
 
     private void refresh() {
@@ -376,80 +414,65 @@ public class MainActivity extends Activity {
         boolean usb = DevSettings.isUsbEnabled(this);
         boolean wifiSupported = DevSettings.supportsWireless();
         boolean wifi = wifiSupported && DevSettings.isWirelessEnabled(this);
-        boolean wifiConnected = DevSettings.isWifiConnected(this);
         boolean developmentMode = dev;
 
         binding = true;
-        swDev.setChecked(dev);
-        swUsb.setChecked(usb);
-        swWifi.setChecked(wifi);
+        swDev.setChecked(dev, false);
+        swUsb.setChecked(usb, false);
+        swWifi.setChecked(wifi, false);
         binding = false;
 
         swDev.setEnabled(hasPermission);
         swUsb.setEnabled(hasPermission);
         swWifi.setEnabled(hasPermission && wifiSupported);
+        swWifi.setContentDescription(getString(
+                wifiSupported ? R.string.wifi_title : R.string.wifi_requires_android11));
 
-        rowDev.setAlpha(hasPermission ? 1f : 0.6f);
-        rowUsb.setAlpha(hasPermission ? 1f : 0.6f);
-        rowWifi.setAlpha(hasPermission && wifiSupported ? 1f : 0.55f);
+        lcdAdbState.setText(developmentMode
+                ? R.string.dg_lcd_adb_ready : R.string.dg_lcd_adb_closed);
+        modeTitle.setText(developmentMode ? R.string.dg_mode_dev : R.string.dg_mode_safe);
 
-        statusDev.setText(dev ? R.string.state_on : R.string.state_off);
-        statusDev.setTextColor(getColor(dev ? R.color.accent_ink : R.color.text_secondary));
+        String markDev = dev ? "■" : "□";
+        String markUsb = usb ? "■" : "□";
+        String markWifi = wifiSupported ? (wifi ? "■" : "□") : "--";
+        lcdSettingsState.setText(getString(
+                R.string.dg_lcd_settings, markDev, markUsb, markWifi));
 
-        if (!dev) {
-            statusUsb.setText(R.string.status_needs_dev);
-            statusUsb.setTextColor(getColor(R.color.text_secondary));
+        if (!hasPermission) {
+            modeAction.setText(R.string.dg_action_setup);
         } else {
-            statusUsb.setText(usb ? R.string.state_on : R.string.state_off);
-            statusUsb.setTextColor(getColor(usb ? R.color.accent_ink : R.color.text_secondary));
+            modeAction.setText(developmentMode
+                    ? R.string.dg_action_safe : R.string.dg_action_enter_dev);
         }
-
-        if (!wifiSupported) {
-            statusWifi.setText(R.string.wifi_requires_android11);
-            statusWifi.setTextColor(getColor(R.color.warn_ink));
-        } else if (!dev) {
-            statusWifi.setText(R.string.status_needs_dev);
-            statusWifi.setTextColor(getColor(R.color.text_secondary));
-        } else if (wifi) {
-            statusWifi.setText(getString(R.string.state_on)
-                    + (wifiConnected ? "" : getString(R.string.wifi_not_connected_suffix)));
-            statusWifi.setTextColor(getColor(
-                    wifiConnected ? R.color.accent_ink : R.color.warn_ink));
-        } else {
-            statusWifi.setText(R.string.state_off);
-            statusWifi.setTextColor(getColor(R.color.text_secondary));
-        }
-
-        modeTitle.setText(developmentMode ? R.string.mode_dev : R.string.mode_safe);
-        if (hasPermission) {
-            modeDesc.setText(developmentMode ? R.string.mode_dev_desc : R.string.mode_safe_desc);
-            modeAction.setText(developmentMode ? R.string.action_safe : R.string.action_restore);
-        } else {
-            // The setup card sits below the fold; put the permission problem and the way out
-            // of it in the card the user sees first.
-            modeDesc.setText(R.string.setup_required_body);
-            modeAction.setText(R.string.action_setup);
-        }
-        ((ImageView) findViewById(R.id.mode_icon)).setImageResource(
-                developmentMode ? R.drawable.ic_shield : R.drawable.ic_check);
+        DgUi.hardButton(modeAction, !hasPermission || !developmentMode);
 
         permissionCard.setVisibility(hasPermission ? View.GONE : View.VISIBLE);
 
         Snapshot snapshot = SnapshotStore.load(this);
         if (snapshot != null) {
-            snapshotStatus.setText(R.string.snapshot_saved);
-            snapshotDesc.setText(R.string.snapshot_saved_desc);
-            snapshotTime.setVisibility(View.VISIBLE);
-            snapshotTime.setText(getString(R.string.snapshot_saved_at,
-                    Ui.timestamp(this, snapshot.timestamp))
-                    + " · " + getString(R.string.snapshot_version, snapshot.version));
-            snapshotRestore.setVisibility(View.VISIBLE);
+            if (developmentMode) {
+                snapshotStatus.setText(getString(R.string.dg_footer_snapshot,
+                        snapshot.version, shortDate(snapshot.timestamp)));
+                snapshotRestore.setVisibility(View.VISIBLE);
+            } else {
+                snapshotStatus.setText(getString(
+                        R.string.dg_footer_snapshot_ready, snapshot.version));
+                snapshotRestore.setVisibility(View.GONE);
+            }
         } else {
-            snapshotStatus.setText(R.string.snapshot_none);
-            snapshotDesc.setText(R.string.snapshot_none_desc);
-            snapshotTime.setVisibility(View.GONE);
+            snapshotStatus.setText(R.string.dg_footer_snapshot_none);
             snapshotRestore.setVisibility(View.GONE);
         }
+
+        if (!sessionActive) {
+            updateTimerLocked(!developmentMode);
+        }
+    }
+
+    private String shortDate(long millis) {
+        String value = new SimpleDateFormat("MMM dd", Locale.getDefault())
+                .format(new Date(millis));
+        return value.toUpperCase(Locale.getDefault());
     }
 
     private void copyCommand() {
@@ -480,82 +503,58 @@ public class MainActivity extends Activity {
         group.check(mode == ThemeHelper.MODE_LIGHT
                 ? R.id.theme_light
                 : mode == ThemeHelper.MODE_DARK ? R.id.theme_dark : R.id.theme_system);
-        group.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
-            @Override
-            public void onCheckedChanged(RadioGroup radioGroup, int checkedId) {
-                int selected = checkedId == R.id.theme_light
-                        ? ThemeHelper.MODE_LIGHT
-                        : checkedId == R.id.theme_dark ? ThemeHelper.MODE_DARK
-                        : ThemeHelper.MODE_SYSTEM;
-                if (selected == ThemeHelper.getMode(MainActivity.this)) {
-                    return;
-                }
-                ThemeHelper.setMode(MainActivity.this, selected);
-                dialog.dismiss();
-                recreate();
+        group.setOnCheckedChangeListener((radioGroup, checkedId) -> {
+            int selected = checkedId == R.id.theme_light
+                    ? ThemeHelper.MODE_LIGHT
+                    : checkedId == R.id.theme_dark ? ThemeHelper.MODE_DARK
+                    : ThemeHelper.MODE_SYSTEM;
+            if (selected == ThemeHelper.getMode(MainActivity.this)) {
+                return;
             }
+            ThemeHelper.setMode(MainActivity.this, selected);
+            dialog.dismiss();
+            recreate();
         });
 
         RadioGroup surfaceGroup = content.findViewById(R.id.widget_surface_group);
         surfaceGroup.check(WidgetSurface.getMaterial(this) == WidgetSurface.MATERIAL_CLEAR
                 ? R.id.widget_surface_clear : R.id.widget_surface_default);
-        surfaceGroup.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
-            @Override
-            public void onCheckedChanged(RadioGroup group, int checkedId) {
-                int material = checkedId == R.id.widget_surface_clear
-                        ? WidgetSurface.MATERIAL_CLEAR : WidgetSurface.MATERIAL_DEFAULT;
-                if (material == WidgetSurface.getMaterial(MainActivity.this)) {
-                    return;
-                }
-                WidgetSurface.setMaterial(MainActivity.this, material);
-                Widgets.updateAll(MainActivity.this);
+        surfaceGroup.setOnCheckedChangeListener((radioGroup, checkedId) -> {
+            int material = checkedId == R.id.widget_surface_clear
+                    ? WidgetSurface.MATERIAL_CLEAR : WidgetSurface.MATERIAL_DEFAULT;
+            if (material == WidgetSurface.getMaterial(MainActivity.this)) {
+                return;
             }
+            WidgetSurface.setMaterial(MainActivity.this, material);
+            Widgets.updateAll(MainActivity.this);
         });
 
         Switch rim = content.findViewById(R.id.sw_specular);
         rim.setChecked(WidgetSurface.hasSpecularRim(this));
-        rim.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
-            @Override
-            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
-                WidgetSurface.setSpecularRim(MainActivity.this, isChecked);
-                Widgets.updateAll(MainActivity.this);
-            }
+        rim.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            WidgetSurface.setSpecularRim(MainActivity.this, isChecked);
+            Widgets.updateAll(MainActivity.this);
         });
 
-        content.findViewById(R.id.action_adb).setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                dialog.dismiss();
-                openSetup();
-            }
+        content.findViewById(R.id.action_adb).setOnClickListener(v -> {
+            dialog.dismiss();
+            openSetup();
         });
-        content.findViewById(R.id.action_tile).setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                dialog.dismiss();
-                requestTile();
-            }
+        content.findViewById(R.id.action_tile).setOnClickListener(v -> {
+            dialog.dismiss();
+            requestTile();
         });
-        content.findViewById(R.id.action_widget_pill).setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                dialog.dismiss();
-                pinWidget(PillWidgetProvider.class);
-            }
+        content.findViewById(R.id.action_widget_pill).setOnClickListener(v -> {
+            dialog.dismiss();
+            pinWidget(PillWidgetProvider.class);
         });
-        content.findViewById(R.id.action_widget_compact).setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                dialog.dismiss();
-                pinWidget(CompactWidgetProvider.class);
-            }
+        content.findViewById(R.id.action_widget_compact).setOnClickListener(v -> {
+            dialog.dismiss();
+            pinWidget(CompactWidgetProvider.class);
         });
-        content.findViewById(R.id.action_widget_expanded).setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                dialog.dismiss();
-                pinWidget(ExpandedWidgetProvider.class);
-            }
+        content.findViewById(R.id.action_widget_expanded).setOnClickListener(v -> {
+            dialog.dismiss();
+            pinWidget(ExpandedWidgetProvider.class);
         });
 
         dialog.show();
@@ -582,50 +581,31 @@ public class MainActivity extends Activity {
             forget.setVisibility(View.GONE);
         }
 
-        content.findViewById(R.id.dialog_save).setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (!DevSettings.hasPermission(MainActivity.this)) {
+        content.findViewById(R.id.dialog_save).setOnClickListener(v -> {
+            if (!DevSettings.hasPermission(MainActivity.this)) {
+                dialog.dismiss();
+                openSetup();
+                return;
+            }
+            SnapshotStore.capture(MainActivity.this);
+            Ui.toast(MainActivity.this, getString(R.string.snapshot_saved_toast));
+            dialog.dismiss();
+            refresh();
+        });
+
+        forget.setOnClickListener(v -> new AlertDialog.Builder(MainActivity.this, R.style.AppTheme_Dialog)
+                .setTitle(R.string.snapshot_delete_confirm_title)
+                .setMessage(R.string.snapshot_delete_confirm_body)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.snapshot_forget, (d, which) -> {
+                    SnapshotStore.forget(MainActivity.this);
+                    Ui.toast(MainActivity.this, getString(R.string.snapshot_forgotten_toast));
                     dialog.dismiss();
-                    openSetup();
-                    return;
-                }
-                SnapshotStore.capture(MainActivity.this);
-                Ui.toast(MainActivity.this, getString(R.string.snapshot_saved_toast));
-                dialog.dismiss();
-                refresh();
-            }
-        });
+                    refresh();
+                })
+                .show());
 
-        forget.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                new AlertDialog.Builder(MainActivity.this, R.style.AppTheme_Dialog)
-                        .setTitle(R.string.snapshot_delete_confirm_title)
-                        .setMessage(R.string.snapshot_delete_confirm_body)
-                        .setNegativeButton(android.R.string.cancel, null)
-                        .setPositiveButton(R.string.snapshot_forget,
-                                new android.content.DialogInterface.OnClickListener() {
-                                    @Override
-                                    public void onClick(android.content.DialogInterface d, int which) {
-                                        SnapshotStore.forget(MainActivity.this);
-                                        Ui.toast(MainActivity.this,
-                                                getString(R.string.snapshot_forgotten_toast));
-                                        dialog.dismiss();
-                                        refresh();
-                                    }
-                                })
-                        .show();
-            }
-        });
-
-        content.findViewById(R.id.dialog_close).setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                dialog.dismiss();
-            }
-        });
-
+        content.findViewById(R.id.dialog_close).setOnClickListener(v -> dialog.dismiss());
         dialog.show();
     }
 

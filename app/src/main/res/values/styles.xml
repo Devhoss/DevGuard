@@ -127,4 +127,71 @@
         <item name="android:textAllCaps">false</item>
         <item name="android:gravity">center</item>
     </style>
+
+    <!-- DG-01: Space Mono silkscreen, VT323 LCD. Colours are applied from DgTheme at runtime. -->
+    <style name="DgText">
+        <item name="android:fontFamily">@font/space_mono_regular</item>
+        <item name="android:includeFontPadding">false</item>
+    </style>
+
+    <style name="DgText.Wordmark">
+        <item name="android:fontFamily">@font/space_mono_bold</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:letterSpacing">0.18</item>
+        <item name="android:textAllCaps">true</item>
+    </style>
+
+    <style name="DgText.Subtitle">
+        <item name="android:textSize">9sp</item>
+        <item name="android:letterSpacing">0.08</item>
+        <item name="android:textAllCaps">true</item>
+    </style>
+
+    <style name="DgText.Lcd">
+        <item name="android:fontFamily">@font/vt323</item>
+        <item name="android:textSize">22sp</item>
+        <item name="android:includeFontPadding">false</item>
+    </style>
+
+    <style name="DgText.Lcd.Large">
+        <item name="android:textSize">60sp</item>
+        <item name="android:letterSpacing">0.02</item>
+    </style>
+
+    <style name="DgText.Lcd.Timer">
+        <item name="android:textSize">52sp</item>
+    </style>
+
+    <style name="DgText.Label">
+        <item name="android:fontFamily">@font/space_mono_bold</item>
+        <item name="android:textSize">10sp</item>
+        <item name="android:letterSpacing">0.1</item>
+        <item name="android:textAllCaps">true</item>
+    </style>
+
+    <style name="DgText.Hint">
+        <item name="android:textSize">11sp</item>
+        <item name="android:lineSpacingExtra">2dp</item>
+    </style>
+
+    <style name="DgText.HardButton">
+        <item name="android:fontFamily">@font/space_mono_bold</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:letterSpacing">0.1</item>
+        <item name="android:textAllCaps">true</item>
+        <item name="android:gravity">center</item>
+    </style>
+
+    <style name="DgText.HardButton.Small">
+        <item name="android:textSize">11sp</item>
+    </style>
+
+    <style name="DgText.Footer">
+        <item name="android:fontFamily">@font/space_mono_bold</item>
+        <item name="android:textSize">10sp</item>
+        <item name="android:letterSpacing">0.06</item>
+        <item name="android:textAllCaps">true</item>
+        <item name="android:gravity">center_vertical</item>
+    </style>
+
 </resources>
