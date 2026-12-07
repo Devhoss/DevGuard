@@ -93,6 +93,7 @@ public class SessionActivity extends Activity {
         String blockingId;
         boolean failed;
         boolean malformedJournal;
+        boolean unauditedDiscard;
         long remainingMsValue;
         List<SessionController.RecoveryEntry> conflicts = Collections.emptyList();
     }
@@ -209,6 +210,8 @@ public class SessionActivity extends Activity {
             if (data.session != null) {
                 data.remainingMsValue = controller.remainingMs(data.session);
                 data.malformedJournal = controller.hasMalformedJournal(data.blockingId);
+                data.unauditedDiscard = data.session.status == SessionStatus.DISCARDED
+                        && !controller.latestDiscardAccepted(data.blockingId);
                 if (data.session.status == SessionStatus.COMPLETED_WITH_CONFLICTS
                         || data.session.status == SessionStatus.FAILED_INTERRUPTED) {
                     data.conflicts = controller.recoveryEntries(data.blockingId);
@@ -290,6 +293,23 @@ public class SessionActivity extends Activity {
                     Ui.timestamp(this, session.endsAtWallMs)));
             modeView.setVisibility(View.GONE);
             detailView.setText(R.string.session_malformed_journal_detail);
+            conflictsCard.setVisibility(View.GONE);
+            setActionsVisible(false, false, false, true);
+            return;
+        }
+
+        if (data.unauditedDiscard) {
+            // Decodable DISCARDED row without an accepted discard audit event: the
+            // store deliberately keeps it blocking. The only way out is confirming
+            // Discard again, which appends the accepted event through the controller.
+            profileNameView.setText(session.profileName);
+            statusTitleView.setText(R.string.session_discard_incomplete_title);
+            remainingView.setVisibility(View.GONE);
+            endsAtView.setVisibility(View.VISIBLE);
+            endsAtView.setText(getString(R.string.session_ends_at,
+                    Ui.timestamp(this, session.endsAtWallMs)));
+            modeView.setVisibility(View.GONE);
+            detailView.setText(R.string.session_discard_incomplete_detail);
             conflictsCard.setVisibility(View.GONE);
             setActionsVisible(false, false, false, true);
             return;

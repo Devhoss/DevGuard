@@ -762,6 +762,11 @@ public final class SessionController {
         return store.hasMalformedJournal(sessionId);
     }
 
+    /** True iff the latest session-level DISCARD_SESSION resolution is ACCEPTED. */
+    public boolean latestDiscardAccepted(String sessionId) {
+        return store.latestSessionDiscardResolved(sessionId);
+    }
+
     /**
      * One unresolved setting-level recovery decision for a session. Returned only for
      * entries that still need user action; `resolved` is therefore false for every

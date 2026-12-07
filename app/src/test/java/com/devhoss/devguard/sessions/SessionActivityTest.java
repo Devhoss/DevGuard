@@ -470,6 +470,71 @@ public class SessionActivityTest {
     }
 
     @Test
+    public void unauditedDiscardedSessionShowsDiscardOnlyAndConfirmClears() {
+        Session started = startActive();
+        assertTrue(store.transitionStatus(started.id,
+                java.util.EnumSet.of(SessionStatus.ACTIVE),
+                SessionStatus.DISCARDED, System.currentTimeMillis()));
+        assertEquals(started.id, store.findBlockingSessionId());
+
+        SessionActivity activity = launch().get();
+        TextView detail = activity.findViewById(R.id.session_detail);
+        assertEquals(activity.getString(R.string.session_discard_incomplete_detail),
+                detail.getText().toString());
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.btn_discard).getVisibility());
+        assertEquals(View.GONE, activity.findViewById(R.id.btn_extend).getVisibility());
+        assertEquals(View.GONE, activity.findViewById(R.id.btn_end).getVisibility());
+        assertEquals(View.GONE, activity.findViewById(R.id.btn_retry).getVisibility());
+        assertEquals(View.GONE,
+                activity.findViewById(R.id.session_conflicts_card).getVisibility());
+
+        activity.findViewById(R.id.btn_discard).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        AlertDialog dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        assertTrue(dialog != null && dialog.isShowing());
+        dialog.getButton(DialogInterface.BUTTON_NEGATIVE).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(started.id, store.findBlockingSessionId());
+
+        activity.findViewById(R.id.btn_discard).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        assertTrue(dialog != null && dialog.isShowing());
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertNull(store.findBlockingSessionId());
+        assertEquals(View.VISIBLE,
+                activity.findViewById(R.id.session_empty_card).getVisibility());
+    }
+
+    @Test
+    public void supersededDiscardEventShowsIncompleteState() {
+        Session started = startActive();
+        assertTrue(store.transitionStatus(started.id,
+                java.util.EnumSet.of(SessionStatus.ACTIVE),
+                SessionStatus.DISCARDED, System.currentTimeMillis()));
+        store.appendResolution(new SessionWriteResolution(
+                started.id, null, null, null,
+                SessionWriteResolution.Resolution.DISCARD_SESSION,
+                SessionWriteResolution.Outcome.ACCEPTED, null,
+                System.currentTimeMillis()));
+        assertNull(store.findBlockingSessionId());
+        store.appendResolution(new SessionWriteResolution(
+                started.id, null, null, null,
+                SessionWriteResolution.Resolution.DISCARD_SESSION,
+                SessionWriteResolution.Outcome.FAILED_NO_CHANGE, null,
+                System.currentTimeMillis() + 1));
+        assertEquals(started.id, store.findBlockingSessionId());
+
+        SessionActivity activity = launch().get();
+        TextView detail = activity.findViewById(R.id.session_detail);
+        assertEquals(activity.getString(R.string.session_discard_incomplete_detail),
+                detail.getText().toString());
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.btn_discard).getVisibility());
+        assertEquals(View.GONE, activity.findViewById(R.id.btn_retry).getVisibility());
+    }
+
+    @Test
     public void completedSessionWithMalformedJournalShowsDiscardOnlyAndConfirmClears() {
         Session started = startActive();
         assertEquals(SessionStatus.COMPLETED, controller.restoreSession(started.id).status);
