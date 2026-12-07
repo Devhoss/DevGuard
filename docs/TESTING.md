@@ -523,3 +523,48 @@ dependencies).
 - Dashboard remaining-time text is a snapshot refreshed on resume/broadcast (documented
   in Round 1; session screen countdown remains live).
 
+## PR #10 — Review Round 3 corrections
+
+### Automated tests (JVM/Robolectric — not a device)
+
+`./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease` — BUILD
+SUCCESSFUL. **267 tests passed, 0 failed** (260 through Round 2, plus 7 new:
+audit-gate payload/journal/accepted/superseded + decodable-reject 3,
+acceptCurrentTyped unreadable/pending/completed 1 (in the same test class count),
+malformed-journal SessionActivity COMPLETED/FAILED discard-only flows 2,
+accept-unreadable-after-listing toast 1). Debug APK 262,410 bytes; release APK
+144,588 bytes. Release `classes.dex` byte-scan: zero `androidx`, zero `robolectric`.
+Manifest/dependency audit unchanged (only `POST_NOTIFICATIONS` over PR #9; no Internet
+permission, no new dependencies).
+
+### A53 smoke (2026-12-06, SM-A536E Android 16 / SDK 36, release build, data preserved)
+
+Limited smoke per reviewer safety rules: only animation scales were ever changed by the
+app (profile-driven); Developer Options / USB / Wireless read back identical before and
+after (`1/1/0` throughout).
+
+- **Idle state:** dashboard timed-session section absent and Profiles session card
+  absent (hierarchy dumps contain neither node).
+- **Start dialog:** capture/restore explanation text present ("DevGuard captures the
+  current values…, applies the profile temporarily, and restores the captured values
+  when the session ends or expires. Changes made outside the session are kept for your
+  review…"). Exact alarms off for the sideloaded release build (Start disabled with
+  warning); chose **Inexact timing**, custom 1 minute → Active, inexact disclosure
+  shown, `window_animation_scale 1.0 → 0.5` read back.
+- **Profiles card while active:** "Animation Testing · 0:50 left" with detail "A timed
+  session is running. End it before starting another. Inexact timing — restoration may
+  be delayed"; Timer buttons hidden on profile rows.
+- **Natural inexact expiry:** still applied at +95s after the Start tap, restored to
+  the pre-test `1.0` by the +111s poll (deadline 60s — Samsung inexact batching delay
+  of roughly 35–50s, consistent with Round 1's measurement). Afterwards the dashboard
+  section and Profiles card are absent again and all six recorded settings
+  (dev/usb/wifi + three scales) match their pre-test values exactly.
+
+### Still not verified after Round 3
+
+- Restore-original **Cancel** tap on hardware (Robolectric-covered; confirm path
+  device-verified in Round 1).
+- A53 EXACT path (exact access starts off for sideloaded builds; natural EXACT expiry
+  and re-grant-while-active were emulator-verified in Round 2).
+- Dashboard remaining-time snapshot lag while foreground (documented in Round 1).
+
