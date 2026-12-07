@@ -43,6 +43,9 @@ import com.devhoss.devguard.sessions.SessionConflictException;
 import com.devhoss.devguard.sessions.SessionController;
 import com.devhoss.devguard.sessions.SessionRuntime;
 import com.devhoss.devguard.sessions.SessionUi;
+import com.devhoss.devguard.ui.DgTheme;
+import com.devhoss.devguard.ui.DgUi;
+import com.devhoss.devguard.ui.PanelDrawable;
 
 import java.util.List;
 import java.util.Map;
@@ -96,6 +99,7 @@ public class ProfilesActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setTheme(R.style.AppTheme);
+        DgTheme.applyToWindow(this);
         setContentView(R.layout.activity_profiles);
         ThemeHelper.applySystemBarIcons(this);
 
@@ -112,6 +116,13 @@ public class ProfilesActivity extends Activity {
         emptyCard = findViewById(R.id.profiles_empty);
         permissionCard = findViewById(R.id.permission_card);
         countView = findViewById(R.id.profiles_count);
+        DgUi.root(findViewById(R.id.profiles_root));
+        DgUi.panel(sessionCardView);
+        DgUi.panel(permissionCard);
+        DgUi.hardButton(findViewById(R.id.btn_new_profile), true);
+        DgUi.hardButton(findViewById(R.id.btn_save_current), false);
+        DgUi.hardButton(findViewById(R.id.btn_restore_templates), true);
+        DgUi.hardButton(findViewById(R.id.btn_profiles_setup), true);
 
         findViewById(R.id.btn_back).setOnClickListener(new View.OnClickListener() {
             @Override
@@ -375,6 +386,15 @@ public class ProfilesActivity extends Activity {
             description.setText(profile.description);
         }
         detail.setText(detailText(profile, current, matchState));
+        row.setBackground(new PanelDrawable(this, false));
+        row.setElevation(DgTheme.dp(this, 4));
+        DgUi.hardButton(row.findViewById(R.id.profile_action_apply), true);
+        DgUi.hardButton(row.findViewById(R.id.profile_action_timer), false);
+        DgUi.hardButton(row.findViewById(R.id.profile_action_edit), false);
+        DgUi.hardButton(row.findViewById(R.id.profile_action_duplicate), false);
+        TextView deleteButton = row.findViewById(R.id.profile_action_delete);
+        DgUi.hardButton(deleteButton, false);
+        deleteButton.setTextColor(DgTheme.DANGER);
 
         row.findViewById(R.id.profile_action_apply).setOnClickListener(
                 new View.OnClickListener() {
@@ -533,6 +553,7 @@ public class ProfilesActivity extends Activity {
             line.setTextSize(14);
             content.addView(line);
         }
+        content.setBackground(new PanelDrawable(this, false));
         ScrollView scroll = new ScrollView(this);
         scroll.addView(content);
 
@@ -669,6 +690,10 @@ public class ProfilesActivity extends Activity {
         sessionInexactDisclosure = content.findViewById(R.id.session_inexact_disclosure);
         sessionDurationError = content.findViewById(R.id.session_duration_error);
         sessionStartButton = content.findViewById(R.id.session_start_confirm);
+        content.setBackground(new PanelDrawable(this, false));
+        DgUi.hardButton(content.findViewById(R.id.session_dialog_cancel), false);
+        DgUi.hardButton(sessionStartButton, true);
+        DgUi.hardButton(content.findViewById(R.id.session_open_exact_settings), false);
 
         sessionDurationGroup.setOnCheckedChangeListener((group, checkedId) -> {
             sessionCustomDuration.setEnabled(checkedId == R.id.session_dur_custom);

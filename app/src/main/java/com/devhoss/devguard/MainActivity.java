@@ -489,6 +489,7 @@ public class MainActivity extends Activity {
 
     private void showSettings() {
         View content = getLayoutInflater().inflate(R.layout.dialog_settings, null);
+        content.setBackground(new com.devhoss.devguard.ui.PanelDrawable(this, false));
         final AlertDialog dialog = Ui.dialog(this).setView(content).create();
 
         TextView version = content.findViewById(R.id.settings_version);
@@ -588,6 +589,7 @@ public class MainActivity extends Activity {
 
     private void showSnapshotDialog() {
         View content = getLayoutInflater().inflate(R.layout.dialog_snapshot, null);
+        content.setBackground(new com.devhoss.devguard.ui.PanelDrawable(this, false));
         final AlertDialog dialog = Ui.dialog(this).setView(content).create();
 
         final Snapshot snapshot = SnapshotStore.load(this);
