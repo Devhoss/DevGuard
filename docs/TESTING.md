@@ -482,3 +482,44 @@ dependencies, no Internet permission.
 - A53 was not re-driven this round (Round 1 device work was emulator-only; A53 system
   configuration untouched — no `pm clear`, no wipe, data preserved across reinstalls).
 
+## PR #10 — Review Round 2 corrections
+
+### Automated tests (JVM/Robolectric — not a device)
+
+`./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease` — BUILD
+SUCCESSFUL. **260 tests passed, 0 failed** (253 through Round 1, plus 7 new: controller
+malformed-payload/journal discard + acceptCurrent-unknown 3, Profiles rejected-read and
+destroy-while-queued and ACTIVE_PARTIAL card 3, SessionActivity accept-hidden-on-unknown
+1). Debug APK 261,206 bytes; release APK 143,720 bytes. Release `classes.dex`
+byte-scan: zero `androidx`, zero `robolectric`. Manifest/dependency audit unchanged
+from Round 1 (only `POST_NOTIFICATIONS` over PR #9; no Internet permission, no new
+dependencies).
+
+### Emulator checks (2026-12-06, tap37 API 37 debug build; A53 not re-driven)
+
+- **Natural EXACT expiry:** with exact access granted, started a custom 1-minute EXACT
+  session ("Exact timing", scales `0.5`) and did not interfere. Settings polling every
+  10s: still `0.5` at +53s after the Start tap, restored to `1.0` at +66s (deadline
+  60s; poll granularity 10s, so restoration landed within a few seconds of deadline —
+  contrast Round 1's inexact-backup restoration ~45s late on this emulator and ~1–2 min
+  on the A53). `dumpsys alarm` history shows `SESSION_EXPIRY_EXACT` delivered; session
+  screen empty afterwards, alarms cleaned up.
+- **Revoke → re-grant while active:** on a 15-minute EXACT session, revoking via the
+  Settings toggle switched the mode line to "Exact timing unavailable — restoration
+  uses the inexact backup and may be delayed" (session stayed Active at `0.5`);
+  re-granting via the same toggle returned the label to **"Exact timing"** while still
+  Active (grant broadcast path, captured live this time), with no early restore
+  (scales still `0.5`); End now then restored `1.0` cleanly.
+- Round 1 device scenarios were rechecked under the modified code paths where they
+  intersect (process death, Restore-original/Discard taps, notification denial, extend,
+  reboot, dashboard-compact hide) — all passed on the emulator in Round 1; Round 2
+  changes there are covered by the new Robolectric tests above plus the exact-flow
+  runs here (same build lineage).
+
+### Still not verified on hardware after Round 2
+
+- A53 re-drive of Round 2 flows (emulator-only this round; A53 configuration untouched).
+- Restore-original **Cancel** tap on hardware (Robolectric-covered).
+- Dashboard remaining-time text is a snapshot refreshed on resume/broadcast (documented
+  in Round 1; session screen countdown remains live).
+
