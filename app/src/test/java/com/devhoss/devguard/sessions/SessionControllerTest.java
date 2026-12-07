@@ -688,6 +688,120 @@ public class SessionControllerTest {
         assertTrue(controller.recoveryEntries(started.id).isEmpty());
     }
 
+    private Session createStoredSession(String name) {
+        long now = clock.millis;
+        EnvironmentConfig recovery = EnvironmentConfig.recoveryBuilder()
+                .put(SettingId.DEVELOPER_OPTIONS, SettingValue.ofBoolean(true))
+                .put(SettingId.USB_DEBUGGING, SettingValue.ofBoolean(false))
+                .put(SettingId.WIRELESS_DEBUGGING, SettingValue.ofBoolean(false))
+                .put(SettingId.WINDOW_ANIMATION_SCALE, SettingValue.ofFloat(1.0f))
+                .put(SettingId.TRANSITION_ANIMATION_SCALE, SettingValue.ofFloat(1.0f))
+                .put(SettingId.ANIMATOR_DURATION_SCALE, SettingValue.ofFloat(1.0f))
+                .build();
+        Session session = Session.prepareNew("p-" + name, name,
+                config(SettingId.WINDOW_ANIMATION_SCALE, 0.5f), recovery,
+                now, now + 900_000L, 900_000L, elapsed.get(), bootCount.get(),
+                SchedulingMode.EXACT);
+        store.createSession(session);
+        return session;
+    }
+
+    private void corruptSql(String sql, String sessionId) {
+        android.database.sqlite.SQLiteDatabase raw =
+                android.database.sqlite.SQLiteDatabase.openDatabase(
+                        context.getDatabasePath("devguard.db").getAbsolutePath(),
+                        null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE);
+        try {
+            raw.execSQL(sql, new Object[]{sessionId});
+        } finally {
+            raw.close();
+        }
+    }
+
+    @Test
+    public void malformedPayloadBlocksUntilExplicitDiscardClearsOnlyThatSession() {
+        // A completed session exists first and must survive the discard untouched.
+        Session completed = controller.startSession(
+                profile("Done", config(SettingId.WINDOW_ANIMATION_SCALE, 0.5f)),
+                60_000L, SchedulingMode.EXACT);
+        assertEquals(SessionStatus.COMPLETED,
+                controller.restoreSession(completed.id).status);
+
+        Session malformed = createStoredSession("Broken");
+        corruptSql("UPDATE sessions SET recovery_json = 'corrupt' WHERE id = ?",
+                malformed.id);
+        assertNull(store.getSession(malformed.id));
+        assertEquals(malformed.id, store.findBlockingSessionId());
+        assertThrows(SessionConflictException.class, () -> controller.startSession(
+                profile("Next", config(SettingId.WINDOW_ANIMATION_SCALE, 0.25f)),
+                60_000L, SchedulingMode.EXACT));
+
+        assertTrue(controller.discardRecovery(malformed.id));
+        assertNull("explicit discard must clear the malformed blocker",
+                store.findBlockingSessionId());
+        assertTrue(store.listResolutions(malformed.id).stream().anyMatch(r ->
+                r.resolution == SessionWriteResolution.Resolution.DISCARD_SESSION
+                        && r.outcome == SessionWriteResolution.Outcome.ACCEPTED));
+        assertEquals(SessionStatus.COMPLETED, store.getSession(completed.id).status);
+
+        Session started = controller.startSession(
+                profile("Next", config(SettingId.WINDOW_ANIMATION_SCALE, 0.25f)),
+                60_000L, SchedulingMode.EXACT);
+        assertEquals(SessionStatus.ACTIVE, started.status);
+    }
+
+    @Test
+    public void malformedJournalRowBlocksUntilExplicitDiscard() {
+        Profile profile = profile("Temp", config(
+                SettingId.WINDOW_ANIMATION_SCALE, 0.5f));
+        Session started = controller.startSession(
+                profile, 15L * 60_000L, SchedulingMode.EXACT);
+        assertEquals(SessionStatus.COMPLETED,
+                controller.restoreSession(started.id).status);
+
+        corruptSql("UPDATE session_writes SET intended_json = 'corrupt' "
+                + "WHERE session_id = ?", started.id);
+        assertNotNull(store.getSession(started.id));
+        assertEquals(started.id, store.findBlockingSessionId());
+
+        assertTrue(controller.discardRecovery(started.id));
+        assertNull(store.findBlockingSessionId());
+    }
+
+    @Test
+    public void acceptCurrentRejectsUnknownLiveValue() {
+        Profile profile = profile("Temp", config(
+                SettingId.DEVELOPER_OPTIONS, true,
+                SettingId.WINDOW_ANIMATION_SCALE, 0.5f));
+        Session started = controller.startSession(
+                profile, 15L * 60_000L, SchedulingMode.EXACT);
+        gateway.values.put(SettingId.WINDOW_ANIMATION_SCALE, SettingValue.ofFloat(0.9f));
+        assertEquals(SessionStatus.COMPLETED_WITH_CONFLICTS,
+                controller.restoreSession(started.id).status);
+        SessionWrite applyEntry = findWrite(
+                started.id, WriteOperation.APPLY, SettingId.WINDOW_ANIMATION_SCALE);
+
+        gateway.values.remove(SettingId.WINDOW_ANIMATION_SCALE);
+        List<SessionController.RecoveryEntry> entries =
+                controller.recoveryEntries(started.id);
+        assertEquals(1, entries.size());
+        assertNull(entries.get(0).observed);
+        assertFalse(entries.get(0).acceptAllowed);
+
+        assertFalse(controller.acceptCurrent(
+                started.id, WriteOperation.APPLY, applyEntry.operationId,
+                SettingId.WINDOW_ANIMATION_SCALE));
+        assertTrue(store.listResolutions(started.id).stream().noneMatch(r ->
+                r.resolution == SessionWriteResolution.Resolution.ACCEPT_CURRENT
+                        && r.outcome == SessionWriteResolution.Outcome.ACCEPTED));
+        assertEquals(started.id, store.findBlockingSessionId());
+
+        gateway.values.put(SettingId.WINDOW_ANIMATION_SCALE, SettingValue.ofFloat(0.9f));
+        assertTrue(controller.acceptCurrent(
+                started.id, WriteOperation.APPLY, applyEntry.operationId,
+                SettingId.WINDOW_ANIMATION_SCALE));
+    }
+
     @Test
     public void extendCancelsPreviouslyScheduledGenerationAfterFailedExtension() {
         Profile profile = profile("Temp", config(

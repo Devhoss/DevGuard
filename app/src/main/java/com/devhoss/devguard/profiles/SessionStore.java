@@ -25,7 +25,9 @@ import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -379,6 +381,43 @@ public final class SessionStore implements AutoCloseable {
         return db.update(TABLE_SESSIONS, values, "id = ?", new String[]{id}) == 1;
     }
 
+    /**
+     * Explicit, confirmed discard of a session whose stored row cannot be decoded,
+     * as one transaction: appends the auditable DISCARD_SESSION/ACCEPTED resolution
+     * (with the global event sequence) and marks the row DISCARDED. Afterwards the
+     * row no longer blocks (see {@link #findMalformedSessionIds} and the journal scan
+     * in {@link #findBlockingSessionId}); nothing is deleted and no other session is
+     * touched. Returns false when no such session row exists.
+     */
+    public synchronized boolean discardMalformedSession(String id, long nowMs) {
+        SQLiteDatabase db = helper.getWritableDatabase();
+        db.beginTransaction();
+        try {
+            ContentValues values = new ContentValues();
+            values.put("event_seq", nextEventSeq(db));
+            values.put("session_id", id);
+            values.putNull("ref_operation");
+            values.putNull("ref_operation_id");
+            values.putNull("setting_id");
+            values.put("resolution", SessionWriteResolution.Resolution.DISCARD_SESSION.name());
+            values.put("outcome", SessionWriteResolution.Outcome.ACCEPTED.name());
+            values.putNull("observed_json");
+            values.put("resolved_at_ms", nowMs);
+            db.insertOrThrow(TABLE_RESOLUTIONS, null, values);
+            ContentValues status = new ContentValues();
+            status.put("status", SessionStatus.DISCARDED.name());
+            status.put("updated_at", nowMs);
+            boolean updated = db.update(
+                    TABLE_SESSIONS, status, "id = ?", new String[]{id}) == 1;
+            if (updated) {
+                db.setTransactionSuccessful();
+            }
+            return updated;
+        } finally {
+            db.endTransaction();
+        }
+    }
+
     private boolean hasUnresolvedJournalEntries(SQLiteDatabase db, String sessionId) {
         Cursor cursor = db.query(
                 TABLE_WRITES, null, "session_id = ?", new String[]{sessionId},
@@ -441,12 +480,26 @@ public final class SessionStore implements AutoCloseable {
         }
         // 3) Journal entries that still owe resolution. Every row is fully decoded:
         // malformed values of any phase (including terminal DONE rows) fail closed.
+        // Writes of explicitly discarded sessions are relinquished with them.
+        Map<String, String> statusById = new HashMap<>();
+        Cursor statusCursor = db.query(TABLE_SESSIONS, new String[]{"id", "status"},
+                null, null, null, null, null);
+        try {
+            while (statusCursor.moveToNext()) {
+                statusById.put(statusCursor.getString(0), statusCursor.getString(1));
+            }
+        } finally {
+            statusCursor.close();
+        }
         cursor = db.query(
                 TABLE_WRITES, null, null, null, null, null, "updated_at ASC");
         try {
             while (cursor.moveToNext()) {
                 String sessionId =
                         cursor.getString(cursor.getColumnIndexOrThrow("session_id"));
+                if (SessionStatus.DISCARDED.name().equals(statusById.get(sessionId))) {
+                    continue;
+                }
                 SessionWrite write;
                 try {
                     write = readWrite(cursor);
@@ -466,10 +519,16 @@ public final class SessionStore implements AutoCloseable {
     private List<String> findMalformedSessionIds(SQLiteDatabase db) {
         List<String> ids = new ArrayList<>();
         Cursor cursor = db.query(
-                TABLE_SESSIONS, new String[]{"id"}, null, null, null, null, null);
+                TABLE_SESSIONS, new String[]{"id", "status"}, null, null, null, null, null);
         try {
             while (cursor.moveToNext()) {
-                ids.add(cursor.getString(0));
+                // An explicitly discarded row is relinquished by definition: DISCARDED
+                // is only ever written by discard paths, so it no longer counts as
+                // corruption blocking new sessions. Unreadable rows that were never
+                // explicitly discarded still fail closed here.
+                if (!SessionStatus.DISCARDED.name().equals(cursor.getString(1))) {
+                    ids.add(cursor.getString(0));
+                }
             }
         } finally {
             cursor.close();

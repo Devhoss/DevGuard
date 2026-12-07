@@ -515,6 +515,12 @@ public final class SessionController {
     public boolean acceptCurrent(
             String sessionId, WriteOperation operation, String operationId, SettingId settingId) {
         SettingValue current = readLive(settingId);
+        if (current == null) {
+            // Fail closed: accepting an unreadable current value would record a
+            // successful resolution for a value nobody observed. The obligation
+            // stays unresolved until the setting can be read again.
+            return false;
+        }
         store.appendResolution(new SessionWriteResolution(
                 sessionId, operation, operationId, settingId,
                 SessionWriteResolution.Resolution.ACCEPT_CURRENT,
@@ -574,16 +580,23 @@ public final class SessionController {
 
     /** Session-level discard: appends the session resolution, then marks DISCARDED. */
     public boolean discardRecovery(String sessionId) {
+        Session session = store.getSession(sessionId);
+        if (session == null) {
+            // Unreadable row: the transactional malformed-discard path is the only way
+            // its obligation can be relinquished, after explicit user confirmation.
+            boolean discarded = store.discardMalformedSession(sessionId, now());
+            if (discarded) {
+                scheduler.cancelAll(sessionId);
+            }
+            return discarded;
+        }
         store.appendResolution(new SessionWriteResolution(
                 sessionId, null, null, null,
                 SessionWriteResolution.Resolution.DISCARD_SESSION,
                 SessionWriteResolution.Outcome.ACCEPTED,
                 null, now()));
-        Session session = store.getSession(sessionId);
-        boolean marked = session != null
-                ? store.transitionStatus(
-                        sessionId, EnumSet.of(session.status), SessionStatus.DISCARDED, now())
-                : store.markDiscardedById(sessionId, now());
+        boolean marked = store.transitionStatus(
+                sessionId, EnumSet.of(session.status), SessionStatus.DISCARDED, now());
         if (marked) {
             // Guarded by the store: DISCARDED + zero unresolved entries required.
             store.clearRecoveryPayload(sessionId, now());
@@ -801,9 +814,10 @@ public final class SessionController {
                     : session.recovery.value(write.settingId);
             String key = write.operation.name() + "/" + write.operationId + "/"
                     + write.settingId.name();
+            SettingValue observed = readLive(write.settingId);
             byKey.put(key, new RecoveryEntry(sessionId, write.settingId, write.operation,
-                    write.operationId, original, write.intended, readLive(write.settingId),
-                    false, true, original != null));
+                    write.operationId, original, write.intended, observed,
+                    false, observed != null, original != null));
         }
         if (session.resultJson != null) {
             try {
@@ -841,10 +855,11 @@ public final class SessionController {
                         if (original == null && session.recovery != null) {
                             original = session.recovery.value(settingId);
                         }
+                        SettingValue observed = readLive(settingId);
                         byKey.put(key, new RecoveryEntry(sessionId, settingId,
                                 WriteOperation.APPLY, operationId, original,
                                 decodeJsonValue(item, "appliedAfter", settingId),
-                                readLive(settingId), false, true, original != null));
+                                observed, false, observed != null, original != null));
                     }
                 }
             } catch (JSONException ignored) {
