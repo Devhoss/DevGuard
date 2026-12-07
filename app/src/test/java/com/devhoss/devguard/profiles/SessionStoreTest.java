@@ -453,6 +453,12 @@ public class SessionStoreTest {
             assertNotNull(store.getSession(created.id).recovery);
             assertTrue(store.transitionStatus(
                     created.id, EnumSet.of(status), SessionStatus.DISCARDED, 11L));
+            // A proper discard carries its audit event; without it the row would
+            // legitimately block the next iteration's createSession.
+            store.appendResolution(new SessionWriteResolution(
+                    created.id, null, null, null,
+                    SessionWriteResolution.Resolution.DISCARD_SESSION,
+                    SessionWriteResolution.Outcome.ACCEPTED, null, 11L));
         }
 
         // Even COMPLETED refuses while a journal orphan remains unresolved.
