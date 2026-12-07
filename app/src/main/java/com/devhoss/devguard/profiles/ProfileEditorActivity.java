@@ -22,6 +22,8 @@ import com.devhoss.devguard.environment.EnvironmentController;
 import com.devhoss.devguard.settings.SettingId;
 import com.devhoss.devguard.settings.SettingRegistry;
 import com.devhoss.devguard.settings.SettingValue;
+import com.devhoss.devguard.ui.DgTheme;
+import com.devhoss.devguard.ui.DgUi;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -61,6 +63,7 @@ public class ProfileEditorActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setTheme(R.style.AppTheme);
+        DgTheme.applyToWindow(this);
         setContentView(R.layout.activity_profile_editor);
         ThemeHelper.applySystemBarIcons(this);
 
@@ -70,6 +73,12 @@ public class ProfileEditorActivity extends Activity {
         nameEdit = findViewById(R.id.editor_name);
         descriptionEdit = findViewById(R.id.editor_description);
         previewView = findViewById(R.id.editor_preview);
+        DgUi.root(findViewById(R.id.editor_root));
+        if (previewView.getParent() instanceof View) {
+            DgUi.panel((View) previewView.getParent());
+        }
+        DgUi.hardButton(findViewById(R.id.btn_editor_save), true);
+        DgUi.hardButton(findViewById(R.id.btn_editor_cancel), false);
         TextView title = findViewById(R.id.editor_title);
 
         String profileId = getIntent().getStringExtra(EXTRA_PROFILE_ID);

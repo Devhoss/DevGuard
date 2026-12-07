@@ -1,5 +1,6 @@
 package com.devhoss.devguard;
 
+import android.annotation.SuppressLint;
 import android.app.PendingIntent;
 import android.content.ComponentName;
 import android.content.Context;
@@ -78,6 +79,8 @@ public class SettingsTileService extends TileService {
         tile.updateTile();
     }
 
+    // The Intent overload is required below API 34 (PendingIntent overload added in 34).
+    @SuppressLint("StartActivityAndCollapseDeprecated")
     private void openApp() {
         Intent intent = new Intent(this, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);

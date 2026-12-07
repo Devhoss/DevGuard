@@ -19,6 +19,10 @@ import com.devhoss.devguard.Ui;
 import com.devhoss.devguard.environment.AndroidSettingGateway;
 import com.devhoss.devguard.profiles.ProfileUi;
 import com.devhoss.devguard.settings.SettingValue;
+import com.devhoss.devguard.ui.DgTheme;
+import com.devhoss.devguard.ui.DgUi;
+import com.devhoss.devguard.ui.DialView;
+import com.devhoss.devguard.ui.LcdDrawable;
 
 import java.util.Collections;
 import java.util.List;
@@ -49,6 +53,7 @@ public class SessionActivity extends Activity {
     private TextView endButton;
     private TextView retryButton;
     private TextView discardButton;
+    private DialView sessionDial;
 
     private Session cachedSession;
     private String cachedBlockingId;
@@ -80,6 +85,8 @@ public class SessionActivity extends Activity {
                         - (SystemClock.elapsedRealtime() - anchorElapsedRealtime);
                 remainingView.setText(getString(R.string.session_remaining,
                         SessionUi.formatRemaining(remaining)));
+                sessionDial.setPointerAngle(
+                        DialView.angleForRemaining(remaining / 60000f));
             }
             if (tickCount % 15 == 0) {
                 refresh(false);
@@ -107,6 +114,7 @@ public class SessionActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setTheme(R.style.AppTheme);
+        DgTheme.applyToWindow(this);
         setContentView(R.layout.activity_session);
         ThemeHelper.applySystemBarIcons(this);
 
@@ -130,6 +138,23 @@ public class SessionActivity extends Activity {
         endButton = findViewById(R.id.btn_end);
         retryButton = findViewById(R.id.btn_retry);
         discardButton = findViewById(R.id.btn_discard);
+        sessionDial = findViewById(R.id.session_dial);
+
+        DgUi.root(findViewById(R.id.session_root));
+        DgUi.panel(emptyCard);
+        DgUi.panel(sessionCard);
+        DgUi.panel(conflictsCard);
+        DgTheme.Tokens tokens = DgTheme.get(this);
+        profileNameView.setTextColor(tokens.ink);
+        remainingView.setBackground(new LcdDrawable(this));
+        remainingView.setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD);
+        remainingView.setTextColor(tokens.lcdInk);
+        remainingView.setPadding(Ui.dp(this, 14), Ui.dp(this, 10), Ui.dp(this, 14), Ui.dp(this, 10));
+        DgUi.hardButton(extendButton, false);
+        DgUi.hardButton(endButton, true);
+        DgUi.hardButton(retryButton, true);
+        DgUi.hardButton(discardButton, false);
+        discardButton.setTextColor(DgTheme.DANGER);
 
         findViewById(R.id.btn_back).setOnClickListener(v -> finish());
         extendButton.setOnClickListener(v -> extendSession());
@@ -234,6 +259,7 @@ public class SessionActivity extends Activity {
         if (data.failed) {
             emptyCard.setVisibility(View.GONE);
             sessionCard.setVisibility(View.VISIBLE);
+            sessionDial.setVisibility(View.GONE);
             profileNameView.setText("");
             statusTitleView.setText("");
             remainingView.setVisibility(View.GONE);
@@ -288,6 +314,7 @@ public class SessionActivity extends Activity {
             profileNameView.setText(session.profileName);
             statusTitleView.setText(R.string.session_malformed_journal_title);
             remainingView.setVisibility(View.GONE);
+            sessionDial.setVisibility(View.GONE);
             endsAtView.setVisibility(View.VISIBLE);
             endsAtView.setText(getString(R.string.session_ends_at,
                     Ui.timestamp(this, session.endsAtWallMs)));
@@ -305,6 +332,7 @@ public class SessionActivity extends Activity {
             profileNameView.setText(session.profileName);
             statusTitleView.setText(R.string.session_discard_incomplete_title);
             remainingView.setVisibility(View.GONE);
+            sessionDial.setVisibility(View.GONE);
             endsAtView.setVisibility(View.VISIBLE);
             endsAtView.setText(getString(R.string.session_ends_at,
                     Ui.timestamp(this, session.endsAtWallMs)));
@@ -323,12 +351,16 @@ public class SessionActivity extends Activity {
                 || session.status == SessionStatus.APPLYING
                 || session.status == SessionStatus.RESTORING) {
             remainingView.setVisibility(View.VISIBLE);
+            sessionDial.setVisibility(View.VISIBLE);
             anchorRemainingMs = data.remainingMsValue;
             anchorElapsedRealtime = SystemClock.elapsedRealtime();
             remainingView.setText(getString(R.string.session_remaining,
                     SessionUi.formatRemaining(data.remainingMsValue)));
+            sessionDial.setPointerAngle(
+                    DialView.angleForRemaining(data.remainingMsValue / 60000f));
         } else {
             remainingView.setVisibility(View.GONE);
+            sessionDial.setVisibility(View.GONE);
         }
         endsAtView.setVisibility(View.VISIBLE);
         endsAtView.setText(getString(R.string.session_ends_at,
@@ -505,7 +537,7 @@ public class SessionActivity extends Activity {
         button.setTextSize(13);
         button.setTypeface(button.getTypeface(), android.graphics.Typeface.BOLD);
         button.setTextColor(getColor(R.color.text_primary));
-        button.setBackgroundResource(R.drawable.bg_button_secondary);
+        DgUi.hardButton(button, false);
         button.setTag(entry);
         button.setOnClickListener(v -> {
             SessionController.RecoveryEntry resolved =

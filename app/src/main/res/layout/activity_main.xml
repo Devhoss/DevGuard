@@ -75,6 +75,7 @@
 
         <!-- Mode card -->
         <LinearLayout
+            android:id="@+id/mode_card"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/space_xl"
@@ -136,6 +137,21 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
+        <!-- Profiles -->
+        <TextView
+            android:id="@+id/btn_profiles"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/button_height"
+            android:layout_marginTop="@dimen/space_l"
+            android:background="@drawable/bg_button_secondary"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:text="@string/profiles_manage"
+            android:textColor="@color/text_primary"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
         <!-- Debugging -->
         <TextView
             android:layout_width="wrap_content"
@@ -147,6 +163,7 @@
             android:textAppearance="@style/Text.Section" />
 
         <LinearLayout
+            android:id="@+id/debugging_card"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:background="@drawable/bg_card"
@@ -212,17 +229,12 @@
                         android:textAppearance="@style/Text.RowStatus" />
                 </LinearLayout>
 
-                <Switch
+                <com.devhoss.devguard.ui.RockerSwitchView
                     android:id="@+id/sw_dev"
-                    android:layout_width="wrap_content"
+                    android:layout_width="72dp"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="@dimen/space_s"
-                    android:background="@null"
-                    android:showText="false"
-                    android:splitTrack="false"
-                    android:switchMinWidth="56dp"
-                    android:thumb="@drawable/switch_thumb"
-                    android:track="@drawable/switch_track" />
+                    android:contentDescription="@string/dev_options_title" />
             </LinearLayout>
 
             <View
@@ -290,17 +302,12 @@
                         android:textAppearance="@style/Text.RowStatus" />
                 </LinearLayout>
 
-                <Switch
+                <com.devhoss.devguard.ui.RockerSwitchView
                     android:id="@+id/sw_usb"
-                    android:layout_width="wrap_content"
+                    android:layout_width="72dp"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="@dimen/space_s"
-                    android:background="@null"
-                    android:showText="false"
-                    android:splitTrack="false"
-                    android:switchMinWidth="56dp"
-                    android:thumb="@drawable/switch_thumb"
-                    android:track="@drawable/switch_track" />
+                    android:contentDescription="@string/usb_title" />
             </LinearLayout>
 
             <View
@@ -368,34 +375,15 @@
                         android:textAppearance="@style/Text.RowStatus" />
                 </LinearLayout>
 
-                <Switch
+                <com.devhoss.devguard.ui.RockerSwitchView
                     android:id="@+id/sw_wifi"
-                    android:layout_width="wrap_content"
+                    android:layout_width="72dp"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="@dimen/space_s"
-                    android:background="@null"
-                    android:showText="false"
-                    android:splitTrack="false"
-                    android:switchMinWidth="56dp"
-                    android:thumb="@drawable/switch_thumb"
-                    android:track="@drawable/switch_track" />
+                    android:contentDescription="@string/wifi_title" />
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Profiles -->
-        <TextView
-            android:id="@+id/btn_profiles"
-            android:layout_width="match_parent"
-            android:layout_height="@dimen/button_height"
-            android:layout_marginTop="@dimen/space_l"
-            android:background="@drawable/bg_button_secondary"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center"
-            android:text="@string/profiles_manage"
-            android:textColor="@color/text_primary"
-            android:textSize="15sp"
-            android:textStyle="bold" />
 
         <!-- Timed session -->
         <LinearLayout
@@ -455,6 +443,7 @@
             android:textAppearance="@style/Text.Section" />
 
         <LinearLayout
+            android:id="@+id/snapshot_card"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:background="@drawable/bg_card"

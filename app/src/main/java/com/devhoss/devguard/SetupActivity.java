@@ -2,10 +2,15 @@ package com.devhoss.devguard;
 
 import android.app.Activity;
 import android.content.res.ColorStateList;
+import android.graphics.Typeface;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.ImageView;
 import android.widget.TextView;
+
+import com.devhoss.devguard.ui.DgTheme;
+import com.devhoss.devguard.ui.DgUi;
+import com.devhoss.devguard.ui.LcdDrawable;
 
 /** One-time ADB permission onboarding. */
 public class SetupActivity extends Activity {
@@ -23,6 +28,7 @@ public class SetupActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setTheme(R.style.AppTheme);
+        DgTheme.applyToWindow(this);
         setContentView(R.layout.activity_setup);
         ThemeHelper.applySystemBarIcons(this);
 
@@ -30,7 +36,15 @@ public class SetupActivity extends Activity {
         stateTitle = findViewById(R.id.setup_state_title);
         stateBody = findViewById(R.id.setup_state_body);
 
-        ((TextView) findViewById(R.id.setup_command)).setText(AdbSetup.command(this));
+        TextView command = findViewById(R.id.setup_command);
+        command.setText(AdbSetup.command(this));
+        DgUi.root(findViewById(R.id.setup_root));
+        DgUi.panel(findViewById(R.id.setup_state_card));
+        command.setBackground(new LcdDrawable(this));
+        command.setTextColor(DgTheme.get(this).lcdInk);
+        command.setTypeface(Typeface.MONOSPACE);
+        DgUi.hardButton(findViewById(R.id.btn_copy), false);
+        DgUi.hardButton(findViewById(R.id.btn_recheck), true);
 
         findViewById(R.id.btn_back).setOnClickListener(new View.OnClickListener() {
             @Override
