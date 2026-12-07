@@ -32,13 +32,16 @@ import com.devhoss.devguard.sessions.SessionController;
 import com.devhoss.devguard.sessions.SessionRuntime;
 import com.devhoss.devguard.sessions.SessionStatus;
 import com.devhoss.devguard.sessions.SessionUi;
+import com.devhoss.devguard.ui.DgTheme;
+import com.devhoss.devguard.ui.DgUi;
+import com.devhoss.devguard.ui.RockerSwitchView;
 
 /** Dashboard: current mode, the three settings, the saved configuration and setup. */
 public class MainActivity extends Activity {
 
-    private Switch swDev;
-    private Switch swUsb;
-    private Switch swWifi;
+    private RockerSwitchView swDev;
+    private RockerSwitchView swUsb;
+    private RockerSwitchView swWifi;
     private TextView statusDev;
     private TextView statusUsb;
     private TextView statusWifi;
@@ -91,6 +94,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setTheme(R.style.AppTheme);
+        DgTheme.applyToWindow(this);
         setContentView(R.layout.activity_main);
         ThemeHelper.applySystemBarIcons(this);
 
@@ -159,6 +163,30 @@ public class MainActivity extends Activity {
         rowDev = findViewById(R.id.row_dev);
         rowUsb = findViewById(R.id.row_usb);
         rowWifi = findViewById(R.id.row_wifi);
+
+        DgUi.root(findViewById(R.id.root));
+        DgUi.panel(findViewById(R.id.mode_card), true);
+        DgUi.panel(findViewById(R.id.debugging_card));
+        DgUi.panel(findViewById(R.id.snapshot_card));
+        DgTheme.Tokens tokens = DgTheme.get(this);
+        modeTitle.setTextColor(tokens.ink);
+        modeDesc.setTextColor(tokens.muted);
+        ((ImageView) findViewById(R.id.mode_icon)).setColorFilter(DgTheme.ACCENT);
+        DgUi.hardButton(modeAction, true);
+        DgUi.hardButton(findViewById(R.id.btn_profiles), false);
+        DgUi.hardButton(findViewById(R.id.btn_session_manage), false);
+        DgUi.hardButton(snapshotRestore, false);
+        DgUi.hardButton(findViewById(R.id.btn_copy_command), false);
+        DgUi.hardButton(findViewById(R.id.btn_setup), true);
+        findViewById(R.id.snapshot_manage)
+                .setBackground(null);
+        ((TextView) findViewById(R.id.snapshot_manage)).setTextColor(DgTheme.ACCENT);
+        swDev.setLabel("");
+        swDev.setContentDescription(getString(R.string.dev_options_title));
+        swUsb.setLabel("");
+        swUsb.setContentDescription(getString(R.string.usb_title));
+        swWifi.setLabel("");
+        swWifi.setContentDescription(getString(R.string.wifi_title));
     }
 
     private void bindActions() {
@@ -169,23 +197,20 @@ public class MainActivity extends Activity {
             }
         });
 
-        CompoundButton.OnCheckedChangeListener listener =
-                new CompoundButton.OnCheckedChangeListener() {
-                    @Override
-                    public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
-                        if (binding) {
-                            return;
-                        }
-                        String key;
-                        if (buttonView.getId() == R.id.sw_dev) {
-                            key = DevSettings.KEY_DEV_OPTIONS;
-                        } else if (buttonView.getId() == R.id.sw_usb) {
-                            key = DevSettings.KEY_USB;
-                        } else {
-                            key = DevSettings.KEY_WIRELESS;
-                        }
-                        applySetting(key, isChecked);
+        RockerSwitchView.OnCheckedChangeListener listener =
+                (buttonView, isChecked) -> {
+                    if (binding) {
+                        return;
                     }
+                    String key;
+                    if (buttonView.getId() == R.id.sw_dev) {
+                        key = DevSettings.KEY_DEV_OPTIONS;
+                    } else if (buttonView.getId() == R.id.sw_usb) {
+                        key = DevSettings.KEY_USB;
+                    } else {
+                        key = DevSettings.KEY_WIRELESS;
+                    }
+                    applySetting(key, isChecked);
                 };
         swDev.setOnCheckedChangeListener(listener);
         swUsb.setOnCheckedChangeListener(listener);
@@ -293,12 +318,12 @@ public class MainActivity extends Activity {
         refresh();
     }
 
-    private void toggleFromRow(String key, Switch toggle) {
+    private void toggleFromRow(String key, RockerSwitchView toggle) {
         if (!DevSettings.hasPermission(this)) {
             openSetup();
             return;
         }
-        toggle.setChecked(!toggle.isChecked());
+        toggle.performClick();
     }
 
     /**

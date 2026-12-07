@@ -75,6 +75,7 @@
 
         <!-- Mode card -->
         <LinearLayout
+            android:id="@+id/mode_card"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/space_xl"
@@ -147,6 +148,7 @@
             android:textAppearance="@style/Text.Section" />
 
         <LinearLayout
+            android:id="@+id/debugging_card"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:background="@drawable/bg_card"
@@ -212,17 +214,12 @@
                         android:textAppearance="@style/Text.RowStatus" />
                 </LinearLayout>
 
-                <Switch
+                <com.devhoss.devguard.ui.RockerSwitchView
                     android:id="@+id/sw_dev"
-                    android:layout_width="wrap_content"
+                    android:layout_width="72dp"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="@dimen/space_s"
-                    android:background="@null"
-                    android:showText="false"
-                    android:splitTrack="false"
-                    android:switchMinWidth="56dp"
-                    android:thumb="@drawable/switch_thumb"
-                    android:track="@drawable/switch_track" />
+                    android:contentDescription="@string/dev_options_title" />
             </LinearLayout>
 
             <View
@@ -290,17 +287,12 @@
                         android:textAppearance="@style/Text.RowStatus" />
                 </LinearLayout>
 
-                <Switch
+                <com.devhoss.devguard.ui.RockerSwitchView
                     android:id="@+id/sw_usb"
-                    android:layout_width="wrap_content"
+                    android:layout_width="72dp"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="@dimen/space_s"
-                    android:background="@null"
-                    android:showText="false"
-                    android:splitTrack="false"
-                    android:switchMinWidth="56dp"
-                    android:thumb="@drawable/switch_thumb"
-                    android:track="@drawable/switch_track" />
+                    android:contentDescription="@string/usb_title" />
             </LinearLayout>
 
             <View
@@ -368,17 +360,12 @@
                         android:textAppearance="@style/Text.RowStatus" />
                 </LinearLayout>
 
-                <Switch
+                <com.devhoss.devguard.ui.RockerSwitchView
                     android:id="@+id/sw_wifi"
-                    android:layout_width="wrap_content"
+                    android:layout_width="72dp"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="@dimen/space_s"
-                    android:background="@null"
-                    android:showText="false"
-                    android:splitTrack="false"
-                    android:switchMinWidth="56dp"
-                    android:thumb="@drawable/switch_thumb"
-                    android:track="@drawable/switch_track" />
+                    android:contentDescription="@string/wifi_title" />
             </LinearLayout>
         </LinearLayout>
 
@@ -455,6 +442,7 @@
             android:textAppearance="@style/Text.Section" />
 
         <LinearLayout
+            android:id="@+id/snapshot_card"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:background="@drawable/bg_card"
