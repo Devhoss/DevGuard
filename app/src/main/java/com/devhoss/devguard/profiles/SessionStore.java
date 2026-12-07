@@ -368,6 +368,25 @@ public final class SessionStore implements AutoCloseable {
         return hasUnresolvedJournalEntries(helper.getReadableDatabase(), sessionId);
     }
 
+    /** True when any journal row of this session cannot be decoded (fail-closed). */
+    public synchronized boolean hasMalformedJournal(String sessionId) {
+        SQLiteDatabase db = helper.getReadableDatabase();
+        Cursor cursor = db.query(TABLE_WRITES, null, "session_id = ?",
+                new String[]{sessionId}, null, null, null);
+        try {
+            while (cursor.moveToNext()) {
+                try {
+                    readWrite(cursor);
+                } catch (RuntimeException e) {
+                    return true;
+                }
+            }
+            return false;
+        } finally {
+            cursor.close();
+        }
+    }
+
     /**
      * Marks a session DISCARDED by id without loading it first (used when the stored
      * row itself is malformed and the user has explicitly acknowledged/discarded the
@@ -393,6 +412,29 @@ public final class SessionStore implements AutoCloseable {
         SQLiteDatabase db = helper.getWritableDatabase();
         db.beginTransaction();
         try {
+            Cursor one = db.query(
+                    TABLE_SESSIONS, null, "id = ?", new String[]{id}, null, null, null);
+            try {
+                if (!one.moveToFirst()) {
+                    return false;
+                }
+                String status = one.getString(one.getColumnIndexOrThrow("status"));
+                if (SessionStatus.DISCARDED.name().equals(status)
+                        && latestDiscardAccepted(db, id)) {
+                    // Already explicitly discarded with audit trail: idempotent success.
+                    db.setTransactionSuccessful();
+                    return true;
+                }
+                try {
+                    readSession(one);
+                    // Decodable after all: the normal discard path owns this session.
+                    return false;
+                } catch (RuntimeException undecodable) {
+                    // Confirmed still unreadable inside the transaction: proceed.
+                }
+            } finally {
+                one.close();
+            }
             ContentValues values = new ContentValues();
             values.put("event_seq", nextEventSeq(db));
             values.put("session_id", id);
@@ -482,6 +524,7 @@ public final class SessionStore implements AutoCloseable {
         // malformed values of any phase (including terminal DONE rows) fail closed.
         // Writes of explicitly discarded sessions are relinquished with them.
         Map<String, String> statusById = new HashMap<>();
+        Map<String, Boolean> discardAcceptedById = new HashMap<>();
         Cursor statusCursor = db.query(TABLE_SESSIONS, new String[]{"id", "status"},
                 null, null, null, null, null);
         try {
@@ -498,7 +541,14 @@ public final class SessionStore implements AutoCloseable {
                 String sessionId =
                         cursor.getString(cursor.getColumnIndexOrThrow("session_id"));
                 if (SessionStatus.DISCARDED.name().equals(statusById.get(sessionId))) {
-                    continue;
+                    Boolean accepted = discardAcceptedById.get(sessionId);
+                    if (accepted == null) {
+                        accepted = latestDiscardAccepted(db, sessionId);
+                        discardAcceptedById.put(sessionId, accepted);
+                    }
+                    if (accepted) {
+                        continue;
+                    }
                 }
                 SessionWrite write;
                 try {
@@ -522,12 +572,16 @@ public final class SessionStore implements AutoCloseable {
                 TABLE_SESSIONS, new String[]{"id", "status"}, null, null, null, null, null);
         try {
             while (cursor.moveToNext()) {
-                // An explicitly discarded row is relinquished by definition: DISCARDED
-                // is only ever written by discard paths, so it no longer counts as
-                // corruption blocking new sessions. Unreadable rows that were never
-                // explicitly discarded still fail closed here.
-                if (!SessionStatus.DISCARDED.name().equals(cursor.getString(1))) {
-                    ids.add(cursor.getString(0));
+                // An explicitly discarded row is relinquished only when the audit
+                // trail agrees: status DISCARDED plus a latest ACCEPTED
+                // DISCARD_SESSION resolution. Status alone never exempts a row —
+                // a hand-flipped (or superseded) discard still fails closed here.
+                String status = cursor.getString(1);
+                String id = cursor.getString(0);
+                boolean exempt = SessionStatus.DISCARDED.name().equals(status)
+                        && latestDiscardAccepted(db, id);
+                if (!exempt) {
+                    ids.add(id);
                 }
             }
         } finally {
@@ -614,7 +668,16 @@ public final class SessionStore implements AutoCloseable {
      * a later failed discard event does not count.
      */
     public synchronized boolean latestSessionDiscardResolved(String sessionId) {
-        Cursor cursor = helper.getReadableDatabase().query(
+        return latestDiscardAccepted(helper.getReadableDatabase(), sessionId);
+    }
+
+    /**
+     * True iff the latest session-level DISCARD_SESSION resolution (by event_seq) is
+     * ACCEPTED. This audit event — not the status column alone — gates every
+     * exemption for discarded records in the blocking scans below.
+     */
+    private boolean latestDiscardAccepted(SQLiteDatabase db, String sessionId) {
+        Cursor cursor = db.query(
                 TABLE_RESOLUTIONS,
                 new String[]{"outcome"},
                 "session_id = ? AND resolution = ?",

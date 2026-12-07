@@ -512,21 +512,39 @@ public final class SessionController {
      * Records the user's accept-current decision for one journal entry. Returns true
      * when the session thereby reaches a clean terminal state.
      */
+    /** Outcome of an explicit accept-current action, distinguishing rejection from progress. */
+    public enum AcceptResult {
+        /** Live value unreadable: nothing was appended; the obligation remains. */
+        REJECTED_UNREADABLE,
+        /** This entry was accepted; other obligations still need review. */
+        ACCEPTED_PENDING_OTHER_OBLIGATIONS,
+        /** This entry was accepted and the session is now cleanly complete. */
+        SESSION_COMPLETED
+    }
+
     public boolean acceptCurrent(
+            String sessionId, WriteOperation operation, String operationId, SettingId settingId) {
+        return acceptCurrentTyped(sessionId, operation, operationId, settingId)
+                == AcceptResult.SESSION_COMPLETED;
+    }
+
+    public AcceptResult acceptCurrentTyped(
             String sessionId, WriteOperation operation, String operationId, SettingId settingId) {
         SettingValue current = readLive(settingId);
         if (current == null) {
             // Fail closed: accepting an unreadable current value would record a
             // successful resolution for a value nobody observed. The obligation
             // stays unresolved until the setting can be read again.
-            return false;
+            return AcceptResult.REJECTED_UNREADABLE;
         }
         store.appendResolution(new SessionWriteResolution(
                 sessionId, operation, operationId, settingId,
                 SessionWriteResolution.Resolution.ACCEPT_CURRENT,
                 SessionWriteResolution.Outcome.ACCEPTED,
                 current, now()));
-        return settleIfConflictsResolved(sessionId);
+        return settleIfConflictsResolved(sessionId)
+                ? AcceptResult.SESSION_COMPLETED
+                : AcceptResult.ACCEPTED_PENDING_OTHER_OBLIGATIONS;
     }
 
     /**
@@ -737,6 +755,11 @@ public final class SessionController {
     /** Id of the single blocking session, or null when no obligation blocks. */
     public String blockingSessionId() {
         return store.findBlockingSessionId();
+    }
+
+    /** True when any journal row of this session cannot be decoded (fail-closed). */
+    public boolean hasMalformedJournal(String sessionId) {
+        return store.hasMalformedJournal(sessionId);
     }
 
     /**
