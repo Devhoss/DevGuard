@@ -297,6 +297,9 @@
     <string name="session_restore_confirm_title">Restore original value?</string>
     <string name="session_restore_confirm_body">%1$s\nCurrent: %2$s\nOriginal: %3$s\n\nThe original value will replace the current value.</string>
     <string name="session_op_failed">This operation could not be run. Try again.</string>
+    <string name="session_malformed_journal_title">Recovery data damaged</string>
+    <string name="session_malformed_journal_detail">Part of this session\'s recovery record is damaged and cannot be read. Discard recovery to clear it. Nothing else will change.</string>
+    <string name="session_accept_unreadable">The current setting could not be read. Nothing was accepted; try again when it is readable.</string>
     <string name="session_restore_failed">Could not restore the original value. This session still needs review.</string>
     <string name="session_notif_rationale_title">Session alerts</string>
     <string name="session_notif_rationale_body">DevGuard can notify you when a timed session finishes or needs review. Session timers work whether or not alerts are on.</string>

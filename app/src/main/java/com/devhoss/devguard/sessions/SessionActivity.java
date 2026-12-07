@@ -92,6 +92,7 @@ public class SessionActivity extends Activity {
         Session session;
         String blockingId;
         boolean failed;
+        boolean malformedJournal;
         long remainingMsValue;
         List<SessionController.RecoveryEntry> conflicts = Collections.emptyList();
     }
@@ -207,6 +208,7 @@ public class SessionActivity extends Activity {
             data.session = controller.sessionOf(data.blockingId);
             if (data.session != null) {
                 data.remainingMsValue = controller.remainingMs(data.session);
+                data.malformedJournal = controller.hasMalformedJournal(data.blockingId);
                 if (data.session.status == SessionStatus.COMPLETED_WITH_CONFLICTS
                         || data.session.status == SessionStatus.FAILED_INTERRUPTED) {
                     data.conflicts = controller.recoveryEntries(data.blockingId);
@@ -273,6 +275,26 @@ public class SessionActivity extends Activity {
         }
 
         Session session = data.session;
+
+        boolean damagedJournal = data.malformedJournal
+                && (session.status == SessionStatus.COMPLETED
+                        || session.status == SessionStatus.FAILED);
+        if (damagedJournal) {
+            // Terminal session blocked only by unreadable journal data: no meaningful
+            // retry or per-entry resolution exists — confirmed discard is the only way out.
+            profileNameView.setText(session.profileName);
+            statusTitleView.setText(R.string.session_malformed_journal_title);
+            remainingView.setVisibility(View.GONE);
+            endsAtView.setVisibility(View.VISIBLE);
+            endsAtView.setText(getString(R.string.session_ends_at,
+                    Ui.timestamp(this, session.endsAtWallMs)));
+            modeView.setVisibility(View.GONE);
+            detailView.setText(R.string.session_malformed_journal_detail);
+            conflictsCard.setVisibility(View.GONE);
+            setActionsVisible(false, false, false, true);
+            return;
+        }
+
         profileNameView.setText(session.profileName);
         statusTitleView.setText(statusTitle(session.status));
         boolean activeLike = session.status == SessionStatus.ACTIVE
@@ -605,12 +627,14 @@ public class SessionActivity extends Activity {
         setActionsEnabled(false);
         boolean queued = SessionUi.submit(() -> {
             boolean completed = false;
+            SessionController.AcceptResult acceptResult = null;
             RuntimeException error = null;
             SessionController opController = SessionRuntime.controller(this);
             try {
                 if (accept) {
-                    completed = opController.acceptCurrent(
+                    acceptResult = opController.acceptCurrentTyped(
                             entry.sessionId, entry.operation, entry.operationId, entry.settingId);
+                    completed = acceptResult == SessionController.AcceptResult.SESSION_COMPLETED;
                 } else {
                     completed = opController.overwriteWithOriginal(
                             entry.sessionId, entry.operation, entry.operationId, entry.settingId);
@@ -622,12 +646,16 @@ public class SessionActivity extends Activity {
             }
             final RuntimeException failure = error;
             final boolean actionCompleted = completed;
+            final SessionController.AcceptResult typedResult = acceptResult;
             runOnUiThread(() -> {
                 operationRunning = false;
                 setActionsEnabled(true);
                 RefreshCenter.refreshAll(this);
                 if (failure != null) {
                     Ui.toast(this, getString(R.string.session_op_failed));
+                } else if (accept
+                        && typedResult == SessionController.AcceptResult.REJECTED_UNREADABLE) {
+                    Ui.toast(this, getString(R.string.session_accept_unreadable));
                 } else if (!accept && !actionCompleted) {
                     // acceptCurrent()==false only means other conflicts remain; a false
                     // overwrite means this entry was NOT resolved and must say so.

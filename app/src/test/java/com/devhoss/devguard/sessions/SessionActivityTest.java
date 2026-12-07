@@ -1,6 +1,8 @@
 package com.devhoss.devguard.sessions;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
@@ -360,6 +362,92 @@ public class SessionActivityTest {
                 activity.findViewById(R.id.session_conflicts_container), "Restore original");
         assertTrue(restore != null);
         assertEquals(View.VISIBLE, restore.getVisibility());
+    }
+
+    private void corruptJournal(String sessionId) {
+        android.database.sqlite.SQLiteDatabase raw =
+                android.database.sqlite.SQLiteDatabase.openDatabase(
+                        context.getDatabasePath(DB_NAME).getAbsolutePath(),
+                        null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE);
+        try {
+            raw.execSQL("UPDATE session_writes SET intended_json = 'corrupt' "
+                    + "WHERE session_id = ?", new Object[]{sessionId});
+        } finally {
+            raw.close();
+        }
+    }
+
+    @Test
+    public void completedSessionWithMalformedJournalShowsDiscardOnlyAndConfirmClears() {
+        Session started = startActive();
+        assertEquals(SessionStatus.COMPLETED, controller.restoreSession(started.id).status);
+        corruptJournal(started.id);
+        assertEquals(started.id, store.findBlockingSessionId());
+
+        SessionActivity activity = launch().get();
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.btn_discard).getVisibility());
+        assertEquals(View.GONE, activity.findViewById(R.id.btn_retry).getVisibility());
+        assertEquals(View.GONE, activity.findViewById(R.id.btn_extend).getVisibility());
+        assertEquals(View.GONE, activity.findViewById(R.id.btn_end).getVisibility());
+        assertEquals(View.GONE,
+                activity.findViewById(R.id.session_conflicts_card).getVisibility());
+        TextView detail = activity.findViewById(R.id.session_detail);
+        assertEquals(activity.getString(R.string.session_malformed_journal_detail),
+                detail.getText().toString());
+
+        activity.findViewById(R.id.btn_discard).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        AlertDialog dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        assertTrue(dialog != null && dialog.isShowing());
+        dialog.getButton(DialogInterface.BUTTON_NEGATIVE).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(started.id, store.findBlockingSessionId());
+
+        activity.findViewById(R.id.btn_discard).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        assertTrue(dialog != null && dialog.isShowing());
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertNull(store.findBlockingSessionId());
+        assertEquals(View.VISIBLE,
+                activity.findViewById(R.id.session_empty_card).getVisibility());
+    }
+
+    @Test
+    public void failedSessionWithMalformedJournalShowsDiscardOnly() {
+        Session started = startActive();
+        assertTrue(store.transitionStatus(started.id,
+                java.util.EnumSet.of(SessionStatus.ACTIVE),
+                SessionStatus.FAILED, System.currentTimeMillis()));
+        corruptJournal(started.id);
+        assertEquals(started.id, store.findBlockingSessionId());
+
+        SessionActivity activity = launch().get();
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.btn_discard).getVisibility());
+        assertEquals(View.GONE, activity.findViewById(R.id.btn_retry).getVisibility());
+        TextView detail = activity.findViewById(R.id.session_detail);
+        assertEquals(activity.getString(R.string.session_malformed_journal_detail),
+                detail.getText().toString());
+    }
+
+    @Test
+    public void acceptUnreadableAfterListingShowsExplanationAndKeepsObligation() {
+        startConflictSession();
+        SessionActivity activity = launch().get();
+        TextView accept = findTextButton(
+                activity.findViewById(R.id.session_conflicts_container), "Accept current");
+        assertTrue(accept != null);
+        assertEquals(View.VISIBLE, accept.getVisibility());
+
+        Settings.Global.putString(context.getContentResolver(),
+                "window_animation_scale", null);
+        accept.performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+
+        assertEquals(activity.getString(R.string.session_accept_unreadable),
+                org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
+        assertTrue(store.findBlockingSessionId() != null);
     }
 
     @Test
