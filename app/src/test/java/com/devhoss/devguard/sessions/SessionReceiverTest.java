@@ -14,6 +14,8 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.app.Notification;
+import android.app.NotificationManager;
 import android.os.Looper;
 import android.provider.Settings;
 
@@ -221,6 +223,17 @@ public class SessionReceiverTest {
                 store.getSession(started.id).status == SessionStatus.COMPLETED);
         assertEquals(0, getGlobal(DevSettings.KEY_DEV_OPTIONS));
         assertEquals(1.0f, getFloatGlobal("window_animation_scale"), 0.0f);
+
+        // Expiry completion posts the finished notification.
+        NotificationManager notificationManager = (NotificationManager)
+                context.getSystemService(Context.NOTIFICATION_SERVICE);
+        awaitTrue("completion notification posted", () ->
+                shadowOf(notificationManager).getAllNotifications().size() == 1);
+        java.util.List<Notification> posted =
+                shadowOf(notificationManager).getAllNotifications();
+        assertEquals(1, posted.size());
+        assertTrue(posted.get(0).extras.getCharSequence(Notification.EXTRA_TITLE).toString()
+                .contains("finished"));
     }
 
     @Test
@@ -341,6 +354,13 @@ public class SessionReceiverTest {
                 store.getSession(started.id).status == SessionStatus.COMPLETED);
         assertEquals(0, getGlobal(DevSettings.KEY_DEV_OPTIONS));
         assertEquals(1.0f, getFloatGlobal("window_animation_scale"), 0.0f);
+
+        // Boot-time clean completion still posts its notification (identity was
+        // captured before rescheduling completed the restore).
+        NotificationManager bootManager = (NotificationManager)
+                context.getSystemService(Context.NOTIFICATION_SERVICE);
+        awaitTrue("boot completion notification posted", () ->
+                shadowOf(bootManager).getAllNotifications().size() >= 1);
     }
 
     @Test

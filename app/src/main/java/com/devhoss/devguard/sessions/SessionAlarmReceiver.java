@@ -3,6 +3,8 @@ package com.devhoss.devguard.sessions;
 import android.content.Context;
 import android.content.Intent;
 
+import com.devhoss.devguard.RefreshCenter;
+
 /**
  * Delivery point for the expiry exact/inexact pair and the restoration recovery
  * safeguard. All decisions (stale generation repair, early-delivery guard, restore
@@ -40,6 +42,20 @@ public final class SessionAlarmReceiver extends BaseSessionReceiver {
         SessionController controller = SessionRuntime.controller(context);
         try {
             controller.handleAlarmDelivery(sessionId, generation, tokenEndsAtWallMs, recovery);
+            Session session = controller.sessionOf(sessionId);
+            if (session != null) {
+                SessionNotifications.maybeNotify(context, session);
+                switch (session.status) {
+                    case COMPLETED:
+                    case COMPLETED_WITH_CONFLICTS:
+                    case RESTORE_FAILED:
+                    case FAILED_INTERRUPTED:
+                        RefreshCenter.refreshAll(context);
+                        break;
+                    default:
+                        break;
+                }
+            }
         } finally {
             controller.close();
         }

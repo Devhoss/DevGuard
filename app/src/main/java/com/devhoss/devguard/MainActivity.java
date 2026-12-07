@@ -25,6 +25,14 @@ import android.widget.RadioGroup;
 import android.widget.Switch;
 import android.widget.TextView;
 
+import com.devhoss.devguard.profiles.SessionStore;
+import com.devhoss.devguard.sessions.Session;
+import com.devhoss.devguard.sessions.SessionActivity;
+import com.devhoss.devguard.sessions.SessionController;
+import com.devhoss.devguard.sessions.SessionRuntime;
+import com.devhoss.devguard.sessions.SessionStatus;
+import com.devhoss.devguard.sessions.SessionUi;
+
 /** Dashboard: current mode, the three settings, the saved configuration and setup. */
 public class MainActivity extends Activity {
 
@@ -41,6 +49,8 @@ public class MainActivity extends Activity {
     private TextView snapshotDesc;
     private TextView snapshotTime;
     private TextView snapshotRestore;
+    private TextView sessionSummary;
+    private View sessionDashboardSection;
     private LinearLayout permissionCard;
     private View rowDev;
     private View rowUsb;
@@ -68,6 +78,7 @@ public class MainActivity extends Activity {
         @Override
         public void onReceive(Context context, Intent intent) {
             refresh();
+            loadSessionSummary();
         }
     };
 
@@ -106,6 +117,7 @@ public class MainActivity extends Activity {
         }
         receiverRegistered = true;
         refresh();
+        loadSessionSummary();
     }
 
     @Override
@@ -141,6 +153,8 @@ public class MainActivity extends Activity {
         snapshotDesc = findViewById(R.id.snapshot_desc);
         snapshotTime = findViewById(R.id.snapshot_time);
         snapshotRestore = findViewById(R.id.snapshot_restore);
+        sessionSummary = findViewById(R.id.session_summary);
+        sessionDashboardSection = findViewById(R.id.session_dashboard_section);
         permissionCard = findViewById(R.id.permission_card);
         rowDev = findViewById(R.id.row_dev);
         rowUsb = findViewById(R.id.row_usb);
@@ -242,6 +256,13 @@ public class MainActivity extends Activity {
             }
         });
 
+        findViewById(R.id.btn_session_manage).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new Intent(MainActivity.this, SessionActivity.class));
+            }
+        });
+
         findViewById(R.id.btn_profiles).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -278,6 +299,72 @@ public class MainActivity extends Activity {
             return;
         }
         toggle.setChecked(!toggle.isChecked());
+    }
+
+    /**
+     * Read-only timed-session summary for the dashboard. Reconciles on a background
+     * thread first (an overdue or interrupted restore settles here even if the session
+     * screen was never opened), then reads the blocking session from the store.
+     */
+    private void loadSessionSummary() {
+        if (sessionSummary == null) {
+            return;
+        }
+        boolean queued = SessionUi.submit(() -> {
+            String text = getString(R.string.session_dashboard_none);
+            boolean showSection = false;
+            SessionController controller = SessionRuntime.controller(this);
+            try {
+                controller.reconcileOnLaunch();
+                SessionStore store = new SessionStore(getApplicationContext());
+                try {
+                    String blockingId = store.findBlockingSessionId();
+                    if (blockingId != null) {
+                        showSection = true;
+                        Session session = store.getSession(blockingId);
+                        if (session == null) {
+                            text = getString(R.string.session_dashboard_attention,
+                                    getString(R.string.session_screen_title));
+                        } else if (session.status == SessionStatus.ACTIVE) {
+                            text = getString(R.string.session_dashboard_remaining,
+                                    session.profileName,
+                                    SessionUi.formatRemaining(controller.remainingMs(session)));
+                        } else if (session.status == SessionStatus.ACTIVE_PARTIAL) {
+                            text = getString(R.string.session_dashboard_active_partial,
+                                    session.profileName,
+                                    SessionUi.formatRemaining(controller.remainingMs(session)));
+                        } else {
+                            text = getString(R.string.session_dashboard_attention,
+                                    session.profileName);
+                        }
+                    }
+                } finally {
+                    store.close();
+                }
+            } catch (RuntimeException ignored) {
+                showSection = true;
+                text = getString(R.string.session_dashboard_attention,
+                        getString(R.string.session_screen_title));
+            } finally {
+                controller.close();
+            }
+            final String summary = text;
+            final boolean show = showSection;
+            runOnUiThread(() -> {
+                if (!isFinishing() && sessionSummary != null) {
+                    sessionDashboardSection.setVisibility(show ? View.VISIBLE : View.GONE);
+                    sessionSummary.setText(summary);
+                }
+            });
+        });
+        if (!queued) {
+            runOnUiThread(() -> {
+                if (!isFinishing() && sessionSummary != null) {
+                    sessionDashboardSection.setVisibility(View.VISIBLE);
+                    sessionSummary.setText(R.string.session_op_failed);
+                }
+            });
+        }
     }
 
     private void refresh() {

@@ -5,6 +5,7 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:allowBackup="false"
@@ -38,6 +39,11 @@
             android:name=".profiles.ProfileEditorActivity"
             android:exported="false"
             android:parentActivityName=".profiles.ProfilesActivity" />
+
+        <activity
+            android:name=".sessions.SessionActivity"
+            android:exported="false"
+            android:parentActivityName=".MainActivity" />
 
         <service
             android:name=".SettingsTileService"

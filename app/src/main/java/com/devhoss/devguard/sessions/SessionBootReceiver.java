@@ -3,6 +3,9 @@ package com.devhoss.devguard.sessions;
 import android.content.Context;
 import android.content.Intent;
 
+import com.devhoss.devguard.RefreshCenter;
+import com.devhoss.devguard.profiles.SessionStore;
+
 /**
  * Boot / package-replaced recovery and exact-alarm grant handling. The session
  * database is credential-protected storage: delivery begins after first unlock
@@ -27,12 +30,32 @@ public final class SessionBootReceiver extends BaseSessionReceiver {
         SessionController controller = SessionRuntime.controller(context);
         try {
             if (bootLike) {
+                // Capture the blocking identity BEFORE rescheduling: a clean completion
+                // inside rescheduleAfterBoot() is no longer blocking afterwards, and
+                // its notification would otherwise be lost.
+                String preBlockingId = peekBlockingSessionId(context);
                 controller.rescheduleAfterBoot();
+                if (preBlockingId != null) {
+                    Session after = controller.sessionOf(preBlockingId);
+                    if (after != null
+                            && SessionNotifications.maybeNotify(context, after)) {
+                        RefreshCenter.refreshAll(context);
+                    }
+                }
             } else {
                 controller.handleExactPermissionGranted();
             }
         } finally {
             controller.close();
+        }
+    }
+
+    private static String peekBlockingSessionId(Context context) {
+        SessionStore store = new SessionStore(context);
+        try {
+            return store.findBlockingSessionId();
+        } finally {
+            store.close();
         }
     }
 }
