@@ -568,3 +568,40 @@ after (`1/1/0` throughout).
   and re-grant-while-active were emulator-verified in Round 2).
 - Dashboard remaining-time snapshot lag while foreground (documented in Round 1).
 
+## PR #10 — Review Round 4 corrections
+
+### Automated tests (JVM/Robolectric — not a device)
+
+`./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease` — BUILD
+SUCCESSFUL. **271 tests passed, 0 failed** (267 through Round 3, plus 4 new in code:
+audit-gate payload/journal/accepted/superseded coverage merged into the Round 3 gate
+tests' class counts — net new tests: discarded-status gate 1, typed-accept outcomes 1,
+damaged-journal conflicted/failed-interrupted/restore-failed disclosures 3,
+accept-unreadable-after-listing already counted in Round 3 UI tests; one pre-existing
+store test's setup was corrected to append the discard audit event it previously
+omitted). Debug APK 307,768 bytes (debug packaging now splits into multiple dex
+files after Round 4 growth); release APK 144,648 bytes. Release `classes.dex`
+byte-scan: zero `androidx`, zero `robolectric`. Manifest/dependency audit unchanged
+(only `POST_NOTIFICATIONS` over PR #9; no Internet permission, no new dependencies).
+
+### What changed
+
+- **Audit gate completeness:** the initial blocking-status scan in
+  `findBlockingSessionId` now enforces the same rule as the later scans — a
+  `DISCARDED` row is exempt only with a latest ACCEPTED `DISCARD_SESSION` audit event;
+  status alone (valid decodable rows included) still blocks, and a later FAILED discard
+  superseding an accepted one blocks again.
+- **Damaged-journal disclosure:** conflicted/interrupted/restore-failed sessions with
+  malformed journal rows now show the recovery-data-damaged warning appended to their
+  detail text (the visible conflict list may be incomplete), retain whole-session
+  confirmed Discard, and cannot appear resolved by per-entry actions (the store's
+  fail-closed journal check keeps them blocking until explicit discard — verified by
+  test). RESTORE_FAILED keeps its retry action alongside the warning.
+
+### Still not verified after Round 4
+
+- No new device run this round (database/UI-only changes per reviewer instruction);
+  A53 and emulator evidence stands from Rounds 1–3.
+- Restore-original **Cancel** tap on hardware (Robolectric-covered).
+- Dashboard remaining-time snapshot lag while foreground (documented in Round 1).
+
