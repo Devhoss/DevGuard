@@ -216,7 +216,6 @@
     <string name="editor_preview_section">Preview against this device</string>
     <string name="setting_leave_unchanged">Leave unchanged</string>
 
-    <string name="profile_timer">Timer</string>
     <string name="session_start_title">Start timed session</string>
     <string name="session_duration_label">Duration</string>
     <string name="session_duration_custom">Custom (minutes)</string>
@@ -320,18 +319,13 @@
     <string name="dg_mode_dev">DEV MODE_</string>
     <string name="dg_mode_safe">SAFE_</string>
     <string name="dg_lcd_settings">DEV %1$s  USB %2$s  WIFI %3$s</string>
-    <string name="dg_lcd_timer_locked">TIMER LOCKED</string>
     <string name="dg_lcd_timer_remaining">TIMER %1$s</string>
     <string name="dg_lcd_timer_check">TIMER CHECK</string>
     <string name="dg_timer_label">TIMER</string>
-    <string name="dg_timer_locked">LOCKED</string>
     <string name="dg_timer_check">CHECK</string>
-    <string name="dg_timer_hint_locked">Start a session from Profiles</string>
-    <string name="dg_timer_hint_safe">Enter dev mode to use the timer</string>
     <string name="dg_timer_hint_active">%1$s · read-only</string>
     <string name="dg_timer_attention">Session needs review</string>
     <string name="dg_timer_manage">MANAGE SESSION</string>
-    <string name="dg_timer_locked_desc">Timer locked. Start a session from Profiles.</string>
     <string name="dg_timer_active_desc">Session timer, read-only. %1$s remaining.</string>
     <string name="dg_action_safe">ACTIVATE SAFE MODE</string>
     <string name="dg_action_enter_dev">ENTER DEV MODE</string>

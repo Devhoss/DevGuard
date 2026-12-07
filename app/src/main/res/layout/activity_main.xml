@@ -141,7 +141,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
                     android:maxLines="1"
-                    android:text="@string/dg_lcd_timer_locked" />
+                    android:text="@string/dg_lcd_timer_off" />
             </LinearLayout>
         </LinearLayout>
 
@@ -178,7 +178,7 @@
                 android:layout_weight="1" />
         </LinearLayout>
 
-        <!-- Timer instrument: read-only in v2 until the session rules allow more. -->
+        <!-- Timer instrument: interactive duration selector when idle; read-only while a session is active. -->
         <LinearLayout
             android:id="@+id/timer_panel"
             android:layout_width="match_parent"
@@ -222,7 +222,7 @@
                     android:autoSizeStepGranularity="2sp"
                     android:autoSizeTextType="uniform"
                     android:maxLines="1"
-                    android:text="@string/dg_timer_locked" />
+                    android:text="@string/dg_timer_off" />
 
                 <TextView
                     android:id="@+id/timer_hint"
@@ -230,7 +230,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="@string/dg_timer_hint_locked" />
+                    android:text="@string/dg_timer_hint_select_profile" />
 
                 <TextView
                     android:id="@+id/btn_session_manage"

@@ -15,15 +15,14 @@ import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.database.ContentObserver;
 import android.graphics.drawable.Icon;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.net.Uri;
 import android.provider.Settings;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.CompoundButton;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.RadioGroup;
@@ -35,8 +34,8 @@ import com.devhoss.devguard.profiles.ProfileStore;
 import com.devhoss.devguard.profiles.SessionStore;
 import com.devhoss.devguard.sessions.SchedulingMode;
 import com.devhoss.devguard.sessions.Session;
-import com.devhoss.devguard.sessions.SessionConflictException;
 import com.devhoss.devguard.sessions.SessionActivity;
+import com.devhoss.devguard.sessions.SessionConflictException;
 import com.devhoss.devguard.sessions.SessionController;
 import com.devhoss.devguard.sessions.SessionRuntime;
 import com.devhoss.devguard.sessions.SessionStatus;
@@ -54,7 +53,11 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
-/** DG-01 console: mode LCD, rocker bank, read-only timer instrument and the three device settings. */
+/**
+ * DG-01 console: mode LCD, rocker bank, interactive duration dial, saved-profile selection
+ * and the three device settings. Sessions start through the existing {@link SessionController};
+ * while one is active the dial becomes a read-only countdown representation.
+ */
 public class MainActivity extends Activity {
 
     private static final int REQUEST_EXACT_ALARM = 4101;
@@ -361,8 +364,9 @@ public class MainActivity extends Activity {
 
     /**
      * Read-only timed-session summary for the console. Reconciles on a background
-     * thread first, then reads the blocking session from the store. The dial only
-     * mirrors the shared controller; it never starts or changes a session.
+     * thread first, then reads the blocking session from the store. While a session is
+     * active, the dial only mirrors the shared controller's remaining time and never
+     * starts or changes a session; when idle, the dial is the duration selector.
      */
     private void loadSessionSummary() {
         if (timerValue == null) {
