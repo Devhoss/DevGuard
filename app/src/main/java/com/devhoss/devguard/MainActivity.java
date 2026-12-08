@@ -1303,6 +1303,13 @@ public class MainActivity extends Activity {
             if (!dialog.isShowing()) {
                 return;
             }
+            if (!DevSettings.hasPermission(this)) {
+                // Same policy as the empty-snapshot path: never capture without it.
+                dialog.dismiss();
+                parent.dismiss();
+                openSetup();
+                return;
+            }
             dialog.dismiss();
             parent.dismiss();
             SnapshotStore.capture(this);
