@@ -30,6 +30,7 @@ public class SnapshotOverlayLayoutTest {
             R.layout.dialog_snapshot,
             R.layout.dialog_snapshot_forget,
             R.layout.dialog_snapshot_restore,
+            R.layout.dialog_snapshot_replace,
             R.layout.dialog_snapshot_result,
     };
 

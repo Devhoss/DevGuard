@@ -51,6 +51,8 @@ public final class DgUi {
         led.setShape(GradientDrawable.OVAL);
         led.setColor(color);
         view.setBackground(led);
+        // Remember the colour so tests can assert the real indicator, not a label.
+        view.setTag(color);
     }
 
     public static void softButton(TextView view) {

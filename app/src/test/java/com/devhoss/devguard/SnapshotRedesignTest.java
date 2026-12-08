@@ -2,6 +2,7 @@ package com.devhoss.devguard;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
@@ -29,6 +30,7 @@ import com.devhoss.devguard.sessions.Session;
 import com.devhoss.devguard.sessions.SessionUi;
 import com.devhoss.devguard.settings.SettingId;
 import com.devhoss.devguard.settings.SettingValue;
+import com.devhoss.devguard.ui.DgTheme;
 
 import org.json.JSONObject;
 import org.junit.After;
@@ -181,6 +183,17 @@ public class SnapshotRedesignTest {
 
     private String footerText() {
         return ((TextView) activity.findViewById(R.id.snapshot_status)).getText().toString();
+    }
+
+    private String rawSnapshot() {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(SNAPSHOT_KEY, null);
+    }
+
+    private Dialog openReplaceConfirm(Dialog panel) {
+        panel.findViewById(R.id.snapshot_save).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        return latestDialog();
     }
 
     @Test
@@ -372,7 +385,17 @@ public class SnapshotRedesignTest {
         LinearLayout lines = result.findViewById(R.id.result_lines);
         assertTrue(containsText(lines, activity.getString(R.string.dg_snapshot_left_alone)));
         assertTrue(containsText(lines, activity.getString(R.string.dg_snapshot_wifi_unknown)));
+
+        TextView label = result.findViewById(R.id.result_label);
+        assertNotEquals(activity.getString(R.string.dg_snapshot_result_restored),
+                label.getText().toString());
+        assertEquals(activity.getString(R.string.dg_snapshot_result_left_alone),
+                label.getText().toString());
+        View led = result.findViewById(R.id.result_led);
+        assertNotEquals(DgTheme.ACCENT, led.getTag());
+        assertEquals(DgTheme.WARN, led.getTag());
         TextView summary = result.findViewById(R.id.result_summary);
+        assertTrue(summary.getText().toString().contains("INCOMPLETE"));
         assertTrue(summary.getText().toString().contains("LEFT ALONE"));
     }
 
@@ -481,5 +504,134 @@ public class SnapshotRedesignTest {
         assertTrue(loaded.devOptions);
         assertFalse(loaded.usb);
         assertEquals(Snapshot.WIRELESS_ON, loaded.wireless);
+    }
+
+    @Test
+    public void replaceActionDoesNotCaptureImmediately() {
+        saveSnapshot(true, true, Snapshot.WIRELESS_OFF, 1000L);
+        launch();
+        Dialog panel = openSnapshotPanel();
+        TextView save = panel.findViewById(R.id.snapshot_save);
+        assertEquals(activity.getString(R.string.dg_snapshot_replace_action),
+                save.getText().toString());
+        String before = rawSnapshot();
+        openReplaceConfirm(panel);
+        assertEquals(before, rawSnapshot());
+    }
+
+    @Test
+    public void replaceCancelPreservesSnapshotByteForByte() {
+        saveSnapshot(true, true, Snapshot.WIRELESS_OFF, 1000L);
+        launch();
+        String before = rawSnapshot();
+        Dialog replace = openReplaceConfirm(openSnapshotPanel());
+        replace.findViewById(R.id.replace_cancel).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(before, rawSnapshot());
+        assertNotNull(SnapshotStore.load(context));
+    }
+
+    @Test
+    public void replaceConfirmCapturesCurrentValues() {
+        saveSnapshot(true, false, Snapshot.WIRELESS_OFF, 1000L);
+        Settings.Global.putInt(context.getContentResolver(), DevSettings.KEY_USB, 1);
+        launch();
+        Dialog replace = openReplaceConfirm(openSnapshotPanel());
+        replace.findViewById(R.id.replace_confirm).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+
+        Snapshot replaced = SnapshotStore.load(context);
+        assertNotNull(replaced);
+        assertTrue(replaced.usb);
+        assertTrue(replaced.timestamp > 1000L);
+    }
+
+    @Test
+    public void repeatedReplaceConfirmCapturesOnce() {
+        saveSnapshot(true, false, Snapshot.WIRELESS_OFF, 1000L);
+        Settings.Global.putInt(context.getContentResolver(), DevSettings.KEY_USB, 1);
+        launch();
+        Dialog replace = openReplaceConfirm(openSnapshotPanel());
+        TextView confirm = replace.findViewById(R.id.replace_confirm);
+        confirm.performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        Snapshot first = SnapshotStore.load(context);
+        assertTrue(first.usb);
+
+        // A second capture would record the now-off value; the guard must prevent it.
+        Settings.Global.putInt(context.getContentResolver(), DevSettings.KEY_USB, 0);
+        confirm.performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        Snapshot second = SnapshotStore.load(context);
+        assertEquals(first.timestamp, second.timestamp);
+        assertTrue(second.usb);
+    }
+
+    @Test
+    public void safeModeReplaceWarningIsExplicit() {
+        Settings.Global.putInt(context.getContentResolver(), DevSettings.KEY_DEV_OPTIONS, 0);
+        saveSnapshot(true, true, Snapshot.WIRELESS_OFF, 1000L);
+        launch();
+        Dialog replace = openReplaceConfirm(openSnapshotPanel());
+        TextView warning = replace.findViewById(R.id.replace_safe_warning);
+        assertEquals(View.VISIBLE, warning.getVisibility());
+        assertTrue(warning.getText().toString().contains("pre-Safe-Mode"));
+    }
+
+    @Test
+    public void emptySnapshotStillCapturesDirectly() {
+        launch();
+        Dialog panel = openSnapshotPanel();
+        panel.findViewById(R.id.snapshot_save).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertNotNull(SnapshotStore.load(context));
+    }
+
+    @Test
+    public void unreadableSnapshotCannotBeOverwritten() {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putString(SNAPSHOT_KEY, "{broken").commit();
+        launch();
+        Dialog panel = openSnapshotPanel();
+        assertEquals(View.GONE, panel.findViewById(R.id.snapshot_save).getVisibility());
+        assertEquals("{broken", rawSnapshot());
+    }
+
+    @Test
+    public void dashboardDisclosesUnreadableSnapshot() {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putString(SNAPSHOT_KEY, "{broken").commit();
+        launch();
+        assertEquals(activity.getString(R.string.dg_footer_snapshot_unreadable), footerText());
+        assertEquals(View.GONE, activity.findViewById(R.id.snapshot_restore).getVisibility());
+
+        openSnapshotPanel().findViewById(R.id.snapshot_forget).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        latestDialog().findViewById(R.id.forget_confirm).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(activity.getString(R.string.dg_footer_snapshot_none), footerText());
+        assertNull(rawSnapshot());
+    }
+
+    @Test
+    @Config(sdk = 29)
+    public void unsupportedWirelessRestoreUsesIncompletePresentation() {
+        saveSnapshot(true, true, Snapshot.WIRELESS_ON, 1000L);
+        launch();
+        activity.findViewById(R.id.snapshot_restore).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        Dialog confirm = latestDialog();
+        assertTrue(containsText(confirm.findViewById(R.id.restore_lines),
+                activity.getString(R.string.dg_snapshot_wifi_unsupported)));
+
+        confirm.findViewById(R.id.restore_confirm).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        Dialog result = latestDialog();
+        TextView label = result.findViewById(R.id.result_label);
+        assertEquals(activity.getString(R.string.dg_snapshot_result_left_alone),
+                label.getText().toString());
+        assertEquals(DgTheme.WARN, result.findViewById(R.id.result_led).getTag());
+        assertTrue(containsText(result.findViewById(R.id.result_lines),
+                activity.getString(R.string.dg_snapshot_left_alone)));
     }
 }

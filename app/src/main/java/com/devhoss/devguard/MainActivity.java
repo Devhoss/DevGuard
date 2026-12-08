@@ -620,6 +620,10 @@ public class MainActivity extends Activity {
                         R.string.dg_footer_snapshot_ready, snapshot.version));
                 snapshotRestore.setVisibility(View.GONE);
             }
+        } else if (SnapshotStore.hasUnreadable(this)) {
+            // Stored but undecodable: never shown as absent or as a valid snapshot.
+            snapshotStatus.setText(R.string.dg_footer_snapshot_unreadable);
+            snapshotRestore.setVisibility(View.GONE);
         } else {
             snapshotStatus.setText(R.string.dg_footer_snapshot_none);
             snapshotRestore.setVisibility(View.GONE);
@@ -1212,6 +1216,8 @@ public class MainActivity extends Activity {
                     snapshotWirelessMark(snapshot)));
             DgUi.led(content.findViewById(R.id.snapshot_led), DgTheme.ACCENT);
             save.setVisibility(View.VISIBLE);
+            save.setText(R.string.dg_snapshot_replace_action);
+            save.setOnClickListener(v -> showReplaceSnapshotConfirm(dialog, snapshot));
             forget.setVisibility(View.VISIBLE);
             forget.setOnClickListener(v -> showForgetSnapshotConfirm(dialog));
         } else if (unreadable) {
@@ -1234,21 +1240,76 @@ public class MainActivity extends Activity {
             lcdMarks.setVisibility(View.GONE);
             DgUi.led(content.findViewById(R.id.snapshot_led), t.led);
             save.setVisibility(View.VISIBLE);
+            save.setOnClickListener(v -> captureFromPanel(dialog));
             forget.setVisibility(View.GONE);
         }
 
-        save.setOnClickListener(v -> {
-            if (!DevSettings.hasPermission(this)) {
-                dialog.dismiss();
-                openSetup();
+        done.setOnClickListener(v -> dialog.dismiss());
+    }
+
+    /** Captures the live configuration from the snapshot panel. */
+    private void captureFromPanel(Dialog dialog) {
+        if (!DevSettings.hasPermission(this)) {
+            dialog.dismiss();
+            openSetup();
+            return;
+        }
+        SnapshotStore.capture(this);
+        Ui.toast(this, getString(R.string.snapshot_saved_toast));
+        dialog.dismiss();
+        refresh();
+    }
+
+    /**
+     * Replacing a saved recovery point is destructive, so it always goes through an
+     * explicit DG-01 confirmation on top of the snapshot panel.
+     */
+    private void showReplaceSnapshotConfirm(Dialog parent, Snapshot snapshot) {
+        View content = getLayoutInflater().inflate(
+                R.layout.dialog_snapshot_replace, new FrameLayout(this), false);
+        Dialog dialog = DgOverlay.show(this, content);
+        DgUi.panel(content);
+        DgTheme.Tokens t = DgTheme.get(this);
+
+        TextView title = content.findViewById(R.id.replace_title);
+        TextView body = content.findViewById(R.id.replace_body);
+        TextView safeWarning = content.findViewById(R.id.replace_safe_warning);
+        LinearLayout lcd = content.findViewById(R.id.replace_lcd);
+        TextView lcdTitle = content.findViewById(R.id.replace_lcd_title);
+        TextView lcdMeta = content.findViewById(R.id.replace_lcd_meta);
+        TextView confirm = content.findViewById(R.id.replace_confirm);
+        TextView cancel = content.findViewById(R.id.replace_cancel);
+
+        title.setTextColor(t.ink);
+        body.setTextColor(t.muted);
+        safeWarning.setTextColor(DgTheme.WARN);
+        DgUi.lcd(lcd);
+        lcdTitle.setTextColor(t.lcdInk);
+        lcdMeta.setTextColor(t.lcdInk);
+        content.findViewById(R.id.replace_lcd_divider).setBackgroundColor(
+                (t.lcdInk & 0x00FFFFFF) | 0x55000000);
+        DgUi.hardButton(confirm, true);
+        DgUi.softButton(cancel);
+        DgUi.led(content.findViewById(R.id.replace_led), DgTheme.DANGER);
+
+        body.setText(getString(R.string.dg_snapshot_replace_body, snapshotMeta(snapshot)));
+        lcdTitle.setText(getString(R.string.dg_snapshot_lcd_version, snapshot.version));
+        lcdMeta.setText(getString(R.string.dg_snapshot_short_version, snapshot.version));
+
+        boolean safeMode = DevSettings.currentMode(this) == DevSettings.Mode.SAFE;
+        safeWarning.setVisibility(safeMode ? View.VISIBLE : View.GONE);
+
+        confirm.setOnClickListener(v -> {
+            if (!dialog.isShowing()) {
                 return;
             }
+            dialog.dismiss();
+            parent.dismiss();
             SnapshotStore.capture(this);
             Ui.toast(this, getString(R.string.snapshot_saved_toast));
-            dialog.dismiss();
             refresh();
         });
-        done.setOnClickListener(v -> dialog.dismiss());
+        cancel.setOnClickListener(v -> dialog.dismiss());
     }
 
     private static String mark(boolean value) {
@@ -1488,14 +1549,40 @@ public class MainActivity extends Activity {
         content.findViewById(R.id.result_handle).setBackgroundColor(t.border);
         DgUi.hardButton(done, false);
 
+        int left = 0;
+        left += addResultLine(lines, getString(R.string.dev_options_title),
+                snapshot.devOptions, DevSettings.isDevOptionsEnabled(this), null) == RESTORE_LEFT_ALONE ? 1 : 0;
+        left += addResultLine(lines, getString(R.string.usb_title),
+                snapshot.usb, DevSettings.isUsbEnabled(this), null) == RESTORE_LEFT_ALONE ? 1 : 0;
+        if (!DevSettings.supportsWireless()) {
+            left += addResultLine(lines, getString(R.string.wifi_title), null, null,
+                    getString(R.string.dg_snapshot_wifi_unsupported)) == RESTORE_LEFT_ALONE ? 1 : 0;
+        } else if (snapshot.wireless == Snapshot.WIRELESS_UNKNOWN) {
+            left += addResultLine(lines, getString(R.string.wifi_title), null, null,
+                    getString(R.string.dg_snapshot_wifi_unknown)) == RESTORE_LEFT_ALONE ? 1 : 0;
+        } else {
+            left += addResultLine(lines, getString(R.string.wifi_title),
+                    snapshot.wireless == Snapshot.WIRELESS_ON,
+                    DevSettings.isWirelessEnabled(this), null) == RESTORE_LEFT_ALONE ? 1 : 0;
+        }
+
+        // The controller outcome stays authoritative; the UI additionally classifies
+        // completeness so a SUCCESS with intentionally skipped values is not called
+        // a full restore.
         int labelRes;
         int summaryRes;
         int ledColor;
         switch (outcome.status) {
             case SUCCESS:
-                labelRes = R.string.dg_snapshot_result_restored;
-                summaryRes = R.string.dg_snapshot_result_summary_ok;
-                ledColor = DgTheme.ACCENT;
+                if (left == 0) {
+                    labelRes = R.string.dg_snapshot_result_restored;
+                    summaryRes = R.string.dg_snapshot_result_summary_ok;
+                    ledColor = DgTheme.ACCENT;
+                } else {
+                    labelRes = R.string.dg_snapshot_result_left_alone;
+                    summaryRes = R.string.dg_snapshot_result_summary_left;
+                    ledColor = DgTheme.WARN;
+                }
                 break;
             case PARTIAL:
                 labelRes = R.string.dg_snapshot_result_partial;
@@ -1514,23 +1601,6 @@ public class MainActivity extends Activity {
         message.setText(outcome.message != null
                 ? outcome.message : getString(R.string.dg_snapshot_result_no_message));
         DgUi.led(content.findViewById(R.id.result_led), ledColor);
-
-        int left = 0;
-        left += addResultLine(lines, getString(R.string.dev_options_title),
-                snapshot.devOptions, DevSettings.isDevOptionsEnabled(this), null) == RESTORE_LEFT_ALONE ? 1 : 0;
-        left += addResultLine(lines, getString(R.string.usb_title),
-                snapshot.usb, DevSettings.isUsbEnabled(this), null) == RESTORE_LEFT_ALONE ? 1 : 0;
-        if (!DevSettings.supportsWireless()) {
-            left += addResultLine(lines, getString(R.string.wifi_title), null, null,
-                    getString(R.string.dg_snapshot_wifi_unsupported)) == RESTORE_LEFT_ALONE ? 1 : 0;
-        } else if (snapshot.wireless == Snapshot.WIRELESS_UNKNOWN) {
-            left += addResultLine(lines, getString(R.string.wifi_title), null, null,
-                    getString(R.string.dg_snapshot_wifi_unknown)) == RESTORE_LEFT_ALONE ? 1 : 0;
-        } else {
-            left += addResultLine(lines, getString(R.string.wifi_title),
-                    snapshot.wireless == Snapshot.WIRELESS_ON,
-                    DevSettings.isWirelessEnabled(this), null) == RESTORE_LEFT_ALONE ? 1 : 0;
-        }
 
         String summaryText = getString(summaryRes);
         if (left > 0) {

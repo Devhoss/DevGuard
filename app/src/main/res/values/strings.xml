@@ -465,6 +465,15 @@
     <string name="dg_snapshot_result_summary_partial">PARTLY RESTORED</string>
     <string name="dg_snapshot_result_summary_failed">RESTORE FAILED</string>
     <string name="dg_snapshot_result_meta">Saved %1$s · Snapshot v%2$d</string>
+    <string name="dg_snapshot_result_left_alone">RESTORED WITH ITEMS LEFT ALONE</string>
+    <string name="dg_snapshot_result_summary_left">INCOMPLETE · ITEMS LEFT ALONE</string>
+    <string name="dg_snapshot_replace_action">REPLACE SNAPSHOT</string>
+    <string name="dg_snapshot_replace_title">Replace snapshot?</string>
+    <string name="dg_snapshot_replace_body">This discards the saved recovery point from %1$s and captures the device\'s current settings instead. DevGuard can\'t undo this.</string>
+    <string name="dg_snapshot_replace_safe_warning">Safe Mode is active. Replacing now saves the current Safe Mode values over the original pre-Safe-Mode settings, so those original settings will be lost.</string>
+    <string name="dg_snapshot_replace_lcd_now">CURRENT SETTINGS WILL BE CAPTURED</string>
+    <string name="dg_snapshot_replace_keep">KEEP EXISTING</string>
+    <string name="dg_footer_snapshot_unreadable">SNAPSHOT UNREADABLE</string>
     <string name="dg_snapshot_result_no_message">The restore finished without a detailed message.</string>
     <string name="dg_snapshot_now_match">MATCH</string>
     <string name="dg_snapshot_now_differs">DIFFERS</string>
