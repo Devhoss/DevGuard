@@ -61,8 +61,10 @@ public class ProfilesActivity extends Activity {
     private TextView sessionSummaryView;
     private TextView sessionDetailView;
     private View emptyCard;
+    private View quickPanel;
     private View permissionCard;
     private TextView countView;
+    private TextView unreadableView;
     private TextView profilesEmptyUsed;
     private LinearLayout quickList;
 
@@ -96,8 +98,10 @@ public class ProfilesActivity extends Activity {
         sessionSummaryView = findViewById(R.id.session_profiles_summary);
         sessionDetailView = findViewById(R.id.session_profiles_detail);
         emptyCard = findViewById(R.id.profiles_empty);
+        quickPanel = findViewById(R.id.profiles_quick_panel);
         permissionCard = findViewById(R.id.permission_card);
         countView = findViewById(R.id.profiles_count);
+        unreadableView = findViewById(R.id.profiles_unreadable);
         profilesEmptyUsed = findViewById(R.id.profiles_empty_used);
         quickList = findViewById(R.id.profiles_quick_list);
 
@@ -123,6 +127,7 @@ public class ProfilesActivity extends Activity {
         colorText(R.id.profiles_brand_subtitle, t.muted);
         colorText(R.id.profiles_section_title, t.ink);
         colorText(R.id.profiles_count, t.muted);
+        colorText(R.id.profiles_unreadable, t.muted);
         colorText(R.id.profiles_empty_slots, t.lcdInk);
         colorText(R.id.profiles_empty_used, t.lcdInk);
         colorText(R.id.profiles_empty_title, t.lcdInk);
@@ -198,14 +203,25 @@ public class ProfilesActivity extends Activity {
         permissionCard.setVisibility(
                 DevSettings.hasPermission(this) ? View.GONE : View.VISIBLE);
         List<Profile> profiles = store.listProfiles();
+        // Raw rows, including unreadable ones: they still consume capacity.
+        int savedCount = store.countProfiles();
         countView.setText(getString(R.string.profiles_count,
-                profiles.size(), ProfileStore.MAX_PROFILES - profiles.size()));
-        emptyCard.setVisibility(profiles.isEmpty() ? View.VISIBLE : View.GONE);
-        if (profiles.isEmpty()) {
-            profilesEmptyUsed.setText(
-                    getString(R.string.dg_slots_used, profiles.size()));
-            buildQuickStart(profiles);
+                savedCount, ProfileStore.MAX_PROFILES - savedCount));
+
+        int unreadable = Math.max(0, savedCount - profiles.size());
+        if (unreadable > 0) {
+            unreadableView.setVisibility(View.VISIBLE);
+            unreadableView.setText(getResources().getQuantityString(
+                    R.plurals.dg_unreadable_entries, unreadable, unreadable));
+        } else {
+            unreadableView.setVisibility(View.GONE);
         }
+
+        // The LCD appears when nothing is readable, but its slot count is the raw row
+        // count and damaged rows are disclosed: they are never presented as free.
+        emptyCard.setVisibility(profiles.isEmpty() ? View.VISIBLE : View.GONE);
+        profilesEmptyUsed.setText(getString(R.string.dg_slots_used, savedCount));
+        refreshQuickStart(savedCount);
 
         refreshSessionCard();
 
@@ -220,11 +236,29 @@ public class ProfilesActivity extends Activity {
         }
     }
 
-    private void buildQuickStart(List<Profile> saved) {
+    /**
+     * Shows the starter panel while any starter is missing, even when other profiles
+     * exist, so templates can be added one by one without leaving Profiles.
+     */
+    private void refreshQuickStart(int savedCount) {
+        List<Profile> templates = ProfileTemplates.starterTemplates(System.currentTimeMillis());
+        boolean anyMissing = false;
+        for (Profile template : templates) {
+            if (!store.nameExists(template.name, null)) {
+                anyMissing = true;
+                break;
+            }
+        }
+        quickPanel.setVisibility(anyMissing ? View.VISIBLE : View.GONE);
+        if (anyMissing) {
+            buildQuickStart(templates, savedCount);
+        }
+    }
+
+    private void buildQuickStart(List<Profile> templates, int savedCount) {
         quickList.removeAllViews();
         DgTheme.Tokens t = DgTheme.get(this);
-        boolean limit = saved.size() >= ProfileStore.MAX_PROFILES;
-        List<Profile> templates = ProfileTemplates.starterTemplates(System.currentTimeMillis());
+        boolean limit = savedCount >= ProfileStore.MAX_PROFILES;
         for (Profile template : templates) {
             boolean exists = store.nameExists(template.name, null);
 
@@ -686,13 +720,16 @@ public class ProfilesActivity extends Activity {
         LinearLayout lines = content.findViewById(R.id.result_lines_container);
         int total = 0;
         int applied = 0;
+        int matched = 0;
         for (OperationResult.SettingResult setting : result.settings) {
             if (setting.requested == null) {
                 continue;
             }
             total++;
-            if (setting.isSatisfied()) {
+            if (setting.status == OperationResult.SettingStatus.APPLIED) {
                 applied++;
+            } else if (setting.status == OperationResult.SettingStatus.ALREADY_MATCHES) {
+                matched++;
             }
             addResultLine(lines, setting, t);
         }
@@ -700,7 +737,7 @@ public class ProfilesActivity extends Activity {
         content.findViewById(R.id.result_divider).setBackgroundColor(
                 (t.lcdInk & 0x00FFFFFF) | 0x55000000);
         TextView summary = content.findViewById(R.id.result_summary);
-        summary.setText(getString(R.string.dg_apply_summary, applied, total));
+        summary.setText(getString(R.string.dg_apply_summary, applied, matched, total));
         summary.setTextColor(t.lcdInk);
 
         TextView note = content.findViewById(R.id.result_note);
@@ -753,13 +790,14 @@ public class ProfilesActivity extends Activity {
         }
         block.addView(line);
 
-        if (failed && setting.reason != OperationResult.Reason.NONE) {
-            TextView reason = new TextView(this);
-            reason.setTypeface(DgTypeface.mono(this));
-            reason.setTextSize(10);
-            reason.setText(ProfileUi.reasonText(this, setting.reason));
-            reason.setTextColor(failed ? t.lcd : t.muted);
-            block.addView(reason);
+        if (failed) {
+            // The observed read-back, not a claim that the old value survived.
+            TextView observed = new TextView(this);
+            observed.setTypeface(DgTypeface.mono(this));
+            observed.setTextSize(10);
+            observed.setText(ProfileUi.failureDetail(this, setting.reason, setting.after));
+            observed.setTextColor(t.lcd);
+            block.addView(observed);
         }
         container.addView(block);
     }

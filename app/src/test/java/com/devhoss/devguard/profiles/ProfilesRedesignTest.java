@@ -25,6 +25,7 @@ import android.widget.TextView;
 import com.devhoss.devguard.DevSettings;
 import com.devhoss.devguard.R;
 import com.devhoss.devguard.environment.EnvironmentConfig;
+import com.devhoss.devguard.environment.OperationResult;
 import com.devhoss.devguard.sessions.SchedulingMode;
 import com.devhoss.devguard.sessions.Session;
 import com.devhoss.devguard.sessions.SessionActivity;
@@ -330,7 +331,7 @@ public class ProfilesRedesignTest {
         assertEquals(activity.getString(R.string.dg_apply_result_applied),
                 title.getText().toString());
         TextView summary = result.findViewById(R.id.result_summary);
-        assertEquals(activity.getString(R.string.dg_apply_summary, 3, 3),
+        assertEquals(activity.getString(R.string.dg_apply_summary, 3, 0, 3),
                 summary.getText().toString());
         assertEquals(0.5f, Settings.Global.getFloat(
                 context.getContentResolver(), "window_animation_scale", -1f), 0.001f);
@@ -450,5 +451,182 @@ public class ProfilesRedesignTest {
                         "Timer".contentEquals(((TextView) child).getText()));
             }
         }
+    }
+
+    private TextView templateAction(String name) {
+        View found = findByTag(activity.findViewById(R.id.profiles_quick_list), name);
+        assertNotNull("Missing template action for " + name, found);
+        return (TextView) found;
+    }
+
+    private void clickTemplate(String name) {
+        templateAction(name).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    /** Damages rows directly in SQLite so reads fail while the rows still occupy slots. */
+    private void corruptProfileRows(int howMany) {
+        android.database.sqlite.SQLiteDatabase db = context.openOrCreateDatabase(
+                ProfileStore.DATABASE_NAME, Context.MODE_PRIVATE, null);
+        try {
+            db.execSQL("UPDATE profiles SET config_json = '{broken' WHERE id IN "
+                    + "(SELECT id FROM profiles LIMIT " + howMany + ")");
+        } finally {
+            db.close();
+        }
+        resume();
+    }
+
+    @Test
+    public void starterPanelSurvivesIndividualAddsUntilAllExist() {
+        makeEmpty();
+        View panel = activity.findViewById(R.id.profiles_quick_panel);
+        assertEquals(View.VISIBLE, panel.getVisibility());
+
+        clickTemplate(ProfileTemplates.USB_DEVELOPMENT_NAME);
+        assertEquals(View.GONE, activity.findViewById(R.id.profiles_empty).getVisibility());
+        assertEquals(View.VISIBLE, panel.getVisibility());
+        TextView usb = templateAction(ProfileTemplates.USB_DEVELOPMENT_NAME);
+        assertEquals(activity.getString(R.string.dg_template_saved), usb.getText().toString());
+        assertFalse(usb.isEnabled());
+        TextView wireless = templateAction(ProfileTemplates.WIRELESS_DEVELOPMENT_NAME);
+        assertEquals(activity.getString(R.string.dg_template_add),
+                wireless.getText().toString());
+        assertTrue(wireless.isEnabled());
+
+        clickTemplate(ProfileTemplates.WIRELESS_DEVELOPMENT_NAME);
+        assertEquals(View.VISIBLE, panel.getVisibility());
+        TextView animation = templateAction(ProfileTemplates.ANIMATION_TESTING_NAME);
+        assertEquals(activity.getString(R.string.dg_template_add),
+                animation.getText().toString());
+        assertTrue(animation.isEnabled());
+
+        clickTemplate(ProfileTemplates.ANIMATION_TESTING_NAME);
+        assertEquals(View.GONE, panel.getVisibility());
+    }
+
+    @Test
+    public void restoreAddsOnlyMissingTemplates() {
+        makeEmpty();
+        clickTemplate(ProfileTemplates.USB_DEVELOPMENT_NAME);
+        activity.findViewById(R.id.btn_restore_templates).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+
+        ProfileStore store = store();
+        try {
+            List<Profile> saved = store.listProfiles();
+            assertEquals(3, saved.size());
+            for (String name : List.of(
+                    ProfileTemplates.USB_DEVELOPMENT_NAME,
+                    ProfileTemplates.WIRELESS_DEVELOPMENT_NAME,
+                    ProfileTemplates.ANIMATION_TESTING_NAME)) {
+                int matches = 0;
+                for (Profile profile : saved) {
+                    if (profile.name.equals(name)) {
+                        matches++;
+                    }
+                }
+                assertEquals(name, 1, matches);
+            }
+        } finally {
+            store.close();
+        }
+        assertEquals(View.GONE, activity.findViewById(R.id.profiles_quick_panel).getVisibility());
+    }
+
+    @Test
+    public void rawRowsDriveCapacityAndRestoreIsAllOrNothing() {
+        makeEmpty();
+        ProfileStore store = store();
+        try {
+            for (int i = 0; i < ProfileStore.MAX_PROFILES; i++) {
+                store.createProfile(Profile.createNew(
+                        "Filler " + i, "", EnvironmentConfig.builder().build()));
+            }
+        } finally {
+            store.close();
+        }
+        corruptProfileRows(1); // 20 raw rows, 18 readable
+
+        TextView count = activity.findViewById(R.id.profiles_count);
+        assertEquals(activity.getString(R.string.profiles_count, 20, 0),
+                count.getText().toString());
+        assertEquals(View.VISIBLE,
+                activity.findViewById(R.id.profiles_unreadable).getVisibility());
+
+        TextView add = templateAction(ProfileTemplates.USB_DEVELOPMENT_NAME);
+        assertEquals(activity.getString(R.string.dg_template_limit), add.getText().toString());
+        assertFalse(add.isEnabled());
+
+        activity.findViewById(R.id.btn_restore_templates).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertNotNull(ShadowToast.getTextOfLatestToast());
+
+        store = store();
+        try {
+            assertEquals(ProfileStore.MAX_PROFILES, store.countProfiles());
+            for (String name : List.of(
+                    ProfileTemplates.USB_DEVELOPMENT_NAME,
+                    ProfileTemplates.WIRELESS_DEVELOPMENT_NAME,
+                    ProfileTemplates.ANIMATION_TESTING_NAME)) {
+                assertFalse(name, store.nameExists(name, null));
+            }
+        } finally {
+            store.close();
+        }
+    }
+
+    @Test
+    public void damagedRowsOccupySlotsAndAreDisclosed() {
+        launch();
+        corruptProfileRows(3); // every seeded row is now unreadable
+
+        TextView count = activity.findViewById(R.id.profiles_count);
+        assertEquals(activity.getString(R.string.profiles_count, 3, 17),
+                count.getText().toString());
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.profiles_empty).getVisibility());
+        TextView used = activity.findViewById(R.id.profiles_empty_used);
+        assertEquals(activity.getString(R.string.dg_slots_used, 3), used.getText().toString());
+
+        TextView unreadable = activity.findViewById(R.id.profiles_unreadable);
+        assertEquals(View.VISIBLE, unreadable.getVisibility());
+        assertEquals(activity.getResources().getQuantityString(
+                        R.plurals.dg_unreadable_entries, 3, 3),
+                unreadable.getText().toString());
+    }
+
+    @Test
+    public void resultSummarySeparatesAppliedFromAlreadyMatched() {
+        Settings.Global.putFloat(
+                context.getContentResolver(), "window_animation_scale", 0.5f);
+        launch();
+        View row = rowFor(ProfileTemplates.ANIMATION_TESTING_NAME);
+        row.findViewById(R.id.profile_action_apply).performClick();
+        latestDialog().findViewById(R.id.apply_confirm).performClick();
+
+        Dialog result = latestDialog();
+        TextView summary = result.findViewById(R.id.result_summary);
+        assertEquals(activity.getString(R.string.dg_apply_summary, 2, 1, 3),
+                summary.getText().toString());
+    }
+
+    @Test
+    public void failedSettingDetailShowsObservedValueAndReason() {
+        SettingValue observed = SettingValue.ofFloat(0.5f);
+        String detail = ProfileUi.failureDetail(
+                context, OperationResult.Reason.NOT_CONFIRMED, observed);
+        assertTrue(detail.contains(ProfileUi.formatValue(context, observed)));
+        assertTrue(detail.contains(
+                ProfileUi.reasonText(context, OperationResult.Reason.NOT_CONFIRMED)));
+        assertFalse(detail.toLowerCase().contains("unchanged"));
+        assertFalse(detail.contains(
+                ProfileUi.formatValue(context, SettingValue.ofFloat(1.0f))));
+
+        assertEquals(context.getString(R.string.dg_result_observed_unknown),
+                ProfileUi.observedText(context, null));
+
+        String note = context.getString(R.string.dg_result_note_partial);
+        assertFalse(note.toLowerCase().contains("unchanged"));
+        assertTrue(note.contains("rollback"));
     }
 }

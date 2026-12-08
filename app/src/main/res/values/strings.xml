@@ -428,14 +428,20 @@
     <string name="dg_template_add">ADD</string>
     <string name="dg_template_saved">SAVED</string>
     <string name="dg_template_limit">LIMIT</string>
+    <plurals name="dg_unreadable_entries">
+        <item quantity="one">%1$d saved entry can\'t be read and still occupies a slot.</item>
+        <item quantity="other">%1$d saved entries can\'t be read and still occupy slots.</item>
+    </plurals>
     <string name="dg_apply_title">APPLY PROFILE</string>
     <string name="dg_apply_review">Review each change before writing to the device.</string>
     <string name="dg_apply_result_applied">PROFILE APPLIED</string>
     <string name="dg_apply_result_partial">PROFILE PARTLY APPLIED</string>
     <string name="dg_apply_result_failed">PROFILE APPLY FAILED</string>
-    <string name="dg_apply_summary">%1$d OF %2$d APPLIED</string>
+    <string name="dg_apply_summary">%1$d APPLIED · %2$d MATCHED · %3$d REQUESTED</string>
     <string name="dg_result_note_success">All requested settings were read back successfully.</string>
-    <string name="dg_result_note_partial">Failed settings are unchanged. No automatic undo was performed.</string>
+    <string name="dg_result_note_partial">Some requested values were not reached. No automatic rollback was performed.</string>
+    <string name="dg_result_observed">OBSERVED %1$s</string>
+    <string name="dg_result_observed_unknown">OBSERVED UNKNOWN</string>
     <string name="dg_result_status_ok">OK</string>
     <string name="dg_result_status_failed">FAILED</string>
     <string name="dg_result_status_unsupported">UNSUPPORTED</string>

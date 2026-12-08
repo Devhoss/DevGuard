@@ -59,6 +59,25 @@ public final class ProfileUi {
         return Float.toString(scale) + "\u00D7";
     }
 
+    /** Observed read-back for a failed setting, or an explicit unknown marker. */
+    public static String observedText(Context context, SettingValue after) {
+        return after == null
+                ? context.getString(R.string.dg_result_observed_unknown)
+                : context.getString(
+                        R.string.dg_result_observed, formatValue(context, after));
+    }
+
+    /**
+     * Observed value plus the real reason for a failed setting. Never claims the old
+     * value survived: a failed read-back can differ from the original.
+     */
+    public static String failureDetail(
+            Context context, OperationResult.Reason reason, SettingValue after) {
+        String observed = observedText(context, after);
+        String reasonLabel = reasonText(context, reason);
+        return reasonLabel.isEmpty() ? observed : observed + " \u00B7 " + reasonLabel;
+    }
+
     public static String reasonText(Context context, OperationResult.Reason reason) {
         switch (reason) {
             case UNSUPPORTED_PLATFORM:
