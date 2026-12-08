@@ -78,6 +78,10 @@
     <string name="theme_dark">Dark</string>
     <string name="settings_adb">ADB setup</string>
     <string name="settings_adb_state_granted">Permission granted</string>
+    <string name="settings_adb_state_required">Permission required</string>
+    <string name="theme_system_short">SYSTEM</string>
+    <string name="dg_settings_version">DG-01 · v%1$s</string>
+    <string name="dg_row_add">+</string>
     <string name="settings_tile">Quick Settings tile</string>
     <string name="settings_tile_state">Add the one-tap mode switch to your panel</string>
     <string name="settings_widget_surface">Widget surface</string>

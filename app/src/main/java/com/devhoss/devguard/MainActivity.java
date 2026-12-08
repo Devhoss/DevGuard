@@ -15,6 +15,8 @@ import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.database.ContentObserver;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.Build;
@@ -26,8 +28,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.RadioGroup;
 import android.widget.Switch;
 import android.widget.TextView;
 
@@ -1083,55 +1085,102 @@ public class MainActivity extends Activity {
     }
 
     private void showSettings() {
-        View content = getLayoutInflater().inflate(R.layout.dialog_settings, null);
-        final AlertDialog dialog = Ui.dialog(this).setView(content).create();
+        View root = getLayoutInflater().inflate(
+                R.layout.dialog_settings, new FrameLayout(this), false);
+        Dialog dialog = DgOverlay.show(this, root);
+        LinearLayout content = root.findViewById(R.id.settings_panel);
+        DgUi.panel(content);
+        DgTheme.Tokens t = DgTheme.get(this);
+
+        ImageButton settingsTheme = content.findViewById(R.id.btn_settings_theme);
+        ImageButton settingsBack = content.findViewById(R.id.btn_settings_back);
+        DgUi.iconButton(settingsTheme);
+        DgUi.iconButton(settingsBack);
+        settingsTheme.setImageTintList(ColorStateList.valueOf(t.ink));
+        settingsBack.setImageTintList(ColorStateList.valueOf(t.ink));
+
+        tintAllText(content, t.ink);
+        ((TextView) content.findViewById(R.id.settings_brand_subtitle)).setTextColor(t.muted);
+        ((TextView) content.findViewById(R.id.settings_title)).setTextColor(t.ink);
+        ((TextView) content.findViewById(R.id.settings_version)).setTextColor(t.muted);
+        ((TextView) content.findViewById(R.id.settings_appearance_label)).setTextColor(t.muted);
+        ((TextView) content.findViewById(R.id.settings_widget_label)).setTextColor(t.muted);
+        ((TextView) content.findViewById(R.id.settings_widgets_label)).setTextColor(t.muted);
+        ((TextView) content.findViewById(R.id.settings_rim_desc)).setTextColor(t.muted);
+        ((TextView) content.findViewById(R.id.settings_tile_state)).setTextColor(t.muted);
+        ((TextView) content.findViewById(R.id.settings_local_note)).setTextColor(t.muted);
+        int divider = (t.border & 0x00FFFFFF) | 0x55000000;
+        content.findViewById(R.id.settings_widget_divider).setBackgroundColor(divider);
+        content.findViewById(R.id.settings_actions_divider).setBackgroundColor(divider);
 
         TextView version = content.findViewById(R.id.settings_version);
         try {
             String versionName = getPackageManager()
                     .getPackageInfo(getPackageName(), 0).versionName;
-            version.setText(getString(R.string.settings_version, versionName));
+            version.setText(getString(R.string.dg_settings_version, versionName));
         } catch (PackageManager.NameNotFoundException e) {
             version.setVisibility(View.GONE);
         }
 
-        RadioGroup group = content.findViewById(R.id.theme_group);
-        int mode = ThemeHelper.getMode(this);
-        group.check(mode == ThemeHelper.MODE_LIGHT
-                ? R.id.theme_light
-                : mode == ThemeHelper.MODE_DARK ? R.id.theme_dark : R.id.theme_system);
-        group.setOnCheckedChangeListener((radioGroup, checkedId) -> {
-            int selected = checkedId == R.id.theme_light
-                    ? ThemeHelper.MODE_LIGHT
-                    : checkedId == R.id.theme_dark ? ThemeHelper.MODE_DARK
-                    : ThemeHelper.MODE_SYSTEM;
-            if (selected == ThemeHelper.getMode(MainActivity.this)) {
-                return;
-            }
-            ThemeHelper.setMode(MainActivity.this, selected);
-            dialog.dismiss();
-            recreate();
-        });
+        LinearLayout themeGroup = content.findViewById(R.id.theme_group);
+        LinearLayout surfaceGroup = content.findViewById(R.id.widget_surface_group);
+        styleSegmentTrack(themeGroup);
+        styleSegmentTrack(surfaceGroup);
 
-        RadioGroup surfaceGroup = content.findViewById(R.id.widget_surface_group);
-        surfaceGroup.check(WidgetSurface.getMaterial(this) == WidgetSurface.MATERIAL_CLEAR
-                ? R.id.widget_surface_clear : R.id.widget_surface_default);
-        surfaceGroup.setOnCheckedChangeListener((radioGroup, checkedId) -> {
-            int material = checkedId == R.id.widget_surface_clear
-                    ? WidgetSurface.MATERIAL_CLEAR : WidgetSurface.MATERIAL_DEFAULT;
-            if (material == WidgetSurface.getMaterial(MainActivity.this)) {
-                return;
-            }
-            WidgetSurface.setMaterial(MainActivity.this, material);
-            Widgets.updateAll(MainActivity.this);
-        });
+        final TextView[] themeSegments = {
+                content.findViewById(R.id.theme_system),
+                content.findViewById(R.id.theme_light),
+                content.findViewById(R.id.theme_dark)};
+        final int[] themeValues = {
+                ThemeHelper.MODE_SYSTEM, ThemeHelper.MODE_LIGHT, ThemeHelper.MODE_DARK};
+        final int[] selectedTheme = {ThemeHelper.getMode(this)};
+        paintSegments(themeSegments, themeValues, selectedTheme[0]);
+        for (int i = 0; i < themeSegments.length; i++) {
+            final int index = i;
+            themeSegments[i].setOnClickListener(v -> {
+                if (themeValues[index] == selectedTheme[0]) {
+                    return;
+                }
+                ThemeHelper.setMode(MainActivity.this, themeValues[index]);
+                dialog.dismiss();
+                recreate();
+            });
+        }
+
+        final TextView[] surfaceSegments = {
+                content.findViewById(R.id.widget_surface_default),
+                content.findViewById(R.id.widget_surface_clear)};
+        final int[] surfaceValues = {
+                WidgetSurface.MATERIAL_DEFAULT, WidgetSurface.MATERIAL_CLEAR};
+        final int[] selectedSurface = {WidgetSurface.getMaterial(this)};
+        paintSegments(surfaceSegments, surfaceValues, selectedSurface[0]);
+        for (int i = 0; i < surfaceSegments.length; i++) {
+            final int index = i;
+            surfaceSegments[i].setOnClickListener(v -> {
+                if (surfaceValues[index] == selectedSurface[0]) {
+                    return;
+                }
+                WidgetSurface.setMaterial(MainActivity.this, surfaceValues[index]);
+                Widgets.updateAll(MainActivity.this);
+                selectedSurface[0] = surfaceValues[index];
+                paintSegments(surfaceSegments, surfaceValues, selectedSurface[0]);
+            });
+        }
 
         Switch rim = content.findViewById(R.id.sw_specular);
         rim.setChecked(WidgetSurface.hasSpecularRim(this));
+        styleDgSwitch(rim);
         rim.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            styleDgSwitch(rim);
             WidgetSurface.setSpecularRim(MainActivity.this, isChecked);
             Widgets.updateAll(MainActivity.this);
         });
+
+        TextView adbState = content.findViewById(R.id.settings_adb_state);
+        adbState.setText(DevSettings.hasPermission(this)
+                ? R.string.settings_adb_state_granted
+                : R.string.settings_adb_state_required);
+        adbState.setTextColor(t.muted);
 
         content.findViewById(R.id.action_adb).setOnClickListener(v -> {
             dialog.dismiss();
@@ -1154,7 +1203,59 @@ public class MainActivity extends Activity {
             pinWidget(ExpandedWidgetProvider.class);
         });
 
-        dialog.show();
+        content.findViewById(R.id.btn_settings_back).setOnClickListener(v -> dialog.dismiss());
+        content.findViewById(R.id.btn_settings_theme).setOnClickListener(v -> {
+            int target = DgTheme.isDark(this) ? DgTheme.LIGHT : DgTheme.DARK;
+            DgTheme.setMode(this, target);
+            dialog.dismiss();
+            recreate();
+        });
+    }
+
+    private void styleSegmentTrack(LinearLayout track) {
+        DgTheme.Tokens t = DgTheme.get(this);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(t.trackTop);
+        bg.setCornerRadius(DgTheme.dp(this, 14));
+        bg.setStroke(Math.max(1, (int) DgTheme.dp(this, 1)), t.border);
+        track.setBackground(bg);
+    }
+
+    private void paintSegments(TextView[] segments, int[] values, int selected) {
+        for (int i = 0; i < segments.length; i++) {
+            styleSegment(segments[i], values[i] == selected);
+        }
+    }
+
+    private void styleSegment(TextView segment, boolean active) {
+        DgTheme.Tokens t = DgTheme.get(this);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(DgTheme.dp(this, 10));
+        if (active) {
+            bg.setColor(DgTheme.ACCENT);
+            segment.setTextColor(DgTheme.ACCENT_INK);
+        } else {
+            bg.setColor(Color.TRANSPARENT);
+            segment.setTextColor(t.ink);
+        }
+        segment.setBackground(bg);
+    }
+
+    private void styleDgSwitch(Switch view) {
+        DgTheme.Tokens t = DgTheme.get(this);
+        boolean checked = view.isChecked();
+        GradientDrawable track = new GradientDrawable();
+        track.setCornerRadius(DgTheme.dp(this, 15));
+        track.setColor(checked ? DgTheme.ACCENT : t.trackTop);
+        track.setStroke(Math.max(1, (int) DgTheme.dp(this, 1)),
+                checked ? DgTheme.ACCENT_EDGE : t.border);
+        track.setSize((int) DgTheme.dp(this, 50), (int) DgTheme.dp(this, 30));
+        GradientDrawable thumb = new GradientDrawable();
+        thumb.setShape(GradientDrawable.OVAL);
+        thumb.setColor(checked ? 0xFFFFFFFF : t.knobBottom);
+        thumb.setSize((int) DgTheme.dp(this, 24), (int) DgTheme.dp(this, 24));
+        view.setTrackDrawable(track);
+        view.setThumbDrawable(thumb);
     }
 
     // ------------------------------------------------------------ snapshot overlays
