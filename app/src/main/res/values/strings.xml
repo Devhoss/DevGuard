@@ -82,12 +82,15 @@
     <string name="theme_system_short">SYSTEM</string>
     <string name="dg_settings_version">DG-01 · v%1$s</string>
     <string name="dg_row_add">+</string>
+    <string name="dg_action_back">Back</string>
     <string name="settings_tile">Quick Settings tile</string>
     <string name="settings_tile_state">Add the one-tap mode switch to your panel</string>
     <string name="settings_widget_surface">Widget surface</string>
     <string name="settings_widget_surface_state">How widgets sit on your wallpaper</string>
     <string name="widget_surface_default">Default</string>
     <string name="widget_surface_clear">Clear</string>
+    <string name="settings_knob_sound">Knob sound</string>
+    <string name="settings_knob_sound_desc">Tactile tick while dragging</string>
     <string name="settings_specular_rim">Specular highlight rim</string>
     <string name="settings_specular_rim_desc">Bright edge and top reflection on the widgets</string>
     <string name="settings_widgets">Home-screen widgets</string>

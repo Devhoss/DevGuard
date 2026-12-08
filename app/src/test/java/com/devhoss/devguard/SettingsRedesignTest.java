@@ -17,12 +17,16 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.Looper;
 import android.provider.Settings;
-import android.widget.LinearLayout;
+import android.view.View;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.Switch;
 import android.widget.TextView;
 
 import com.devhoss.devguard.sessions.SessionUi;
 import com.devhoss.devguard.ui.DgTheme;
+import com.devhoss.devguard.ui.DialView;
 
 import org.junit.After;
 import org.junit.Before;
@@ -275,5 +279,101 @@ public class SettingsRedesignTest {
         assertFalse(WidgetSurface.hasSpecularRim(context));
         assertEquals(7, context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .getInt("snapshot_marker", -1));
+        assertFalse(DialView.isTickSoundEnabled(context));
+    }
+
+    @Test
+    public void knobSoundDefaultsOff() {
+        launch();
+        assertFalse(DialView.isTickSoundEnabled(context));
+        assertFalse(((DialView) activity.findViewById(R.id.home_dial)).isTickSoundOn());
+        openSettings();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertFalse(DialView.isTickSoundEnabled(context));
+    }
+
+    @Test
+    public void knobSoundToggleUpdatesHomeDialAndPersists() {
+        launch();
+        Dialog dialog = openSettings();
+        Switch sound = dialog.findViewById(R.id.sw_knob_sound);
+        assertFalse(sound.isChecked());
+
+        sound.performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertTrue(DialView.isTickSoundEnabled(context));
+        assertTrue(((DialView) activity.findViewById(R.id.home_dial)).isTickSoundOn());
+
+        sound.performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertFalse(DialView.isTickSoundEnabled(context));
+        assertFalse(((DialView) activity.findViewById(R.id.home_dial)).isTickSoundOn());
+    }
+
+    @Test
+    public void knobSoundSurvivesRecreationAndReopen() {
+        DialView.setTickSoundEnabled(context, true);
+        launch();
+        assertTrue(((DialView) activity.findViewById(R.id.home_dial)).isTickSoundOn());
+
+        controller.recreate();
+        activity = controller.get();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertTrue(((DialView) activity.findViewById(R.id.home_dial)).isTickSoundOn());
+
+        Dialog dialog = openSettings();
+        assertTrue(((Switch) dialog.findViewById(R.id.sw_knob_sound)).isChecked());
+    }
+
+    @Test
+    public void segmentedControlsExposeRadioSemantics() {
+        ThemeHelper.setMode(context, ThemeHelper.MODE_DARK);
+        WidgetSurface.setMaterial(context, WidgetSurface.MATERIAL_CLEAR);
+        launch();
+        Dialog dialog = openSettings();
+
+        RadioButton dark = dialog.findViewById(R.id.theme_dark);
+        assertTrue(dark.getParent() instanceof RadioGroup);
+        AccessibilityNodeInfo darkNode = dark.createAccessibilityNodeInfo();
+        assertNotNull(darkNode);
+        assertEquals("android.widget.RadioButton", darkNode.getClassName().toString());
+        assertTrue(darkNode.isCheckable());
+        assertTrue(darkNode.isChecked());
+        assertEquals(R.id.theme_dark,
+                ((RadioGroup) dark.getParent()).getCheckedRadioButtonId());
+        assertFalse(dialog.findViewById(R.id.theme_system)
+                .createAccessibilityNodeInfo().isChecked());
+
+        RadioButton clear = dialog.findViewById(R.id.widget_surface_clear);
+        assertTrue(clear.getParent() instanceof RadioGroup);
+        AccessibilityNodeInfo clearNode = clear.createAccessibilityNodeInfo();
+        assertTrue(clearNode.isCheckable());
+        assertTrue(clearNode.isChecked());
+        assertFalse(dialog.findViewById(R.id.widget_surface_default)
+                .createAccessibilityNodeInfo().isChecked());
+    }
+
+    @Test
+    public void backAndSwitchesExposeAccessibleLabels() {
+        launch();
+        Dialog dialog = openSettings();
+
+        View back = dialog.findViewById(R.id.btn_settings_back);
+        assertEquals(activity.getString(R.string.dg_action_back), back.getContentDescription());
+        assertEquals(activity.getString(R.string.dg_action_back),
+                back.createAccessibilityNodeInfo().getContentDescription().toString());
+
+        Switch rim = dialog.findViewById(R.id.sw_specular);
+        assertEquals(activity.getString(R.string.settings_specular_rim),
+                rim.getContentDescription());
+        AccessibilityNodeInfo rimNode = rim.createAccessibilityNodeInfo();
+        assertEquals(activity.getString(R.string.settings_specular_rim),
+                rimNode.getContentDescription().toString());
+        assertTrue(rimNode.isCheckable());
+        assertTrue(rimNode.isChecked());
+
+        rim.performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertFalse(rim.createAccessibilityNodeInfo().isChecked());
     }
 }

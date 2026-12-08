@@ -30,6 +30,7 @@ import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.RadioGroup;
 import android.widget.Switch;
 import android.widget.TextView;
 
@@ -229,6 +230,7 @@ public class MainActivity extends Activity {
         timerHint = findViewById(R.id.timer_hint);
         sessionManage = findViewById(R.id.btn_session_manage);
         homeDial = findViewById(R.id.home_dial);
+        homeDial.setTickSound(DialView.isTickSoundEnabled(this));
         snapshotStatus = findViewById(R.id.snapshot_status);
         snapshotRestore = findViewById(R.id.snapshot_restore);
         permissionCard = findViewById(R.id.permission_card);
@@ -1112,6 +1114,7 @@ public class MainActivity extends Activity {
         int divider = (t.border & 0x00FFFFFF) | 0x55000000;
         content.findViewById(R.id.settings_widget_divider).setBackgroundColor(divider);
         content.findViewById(R.id.settings_actions_divider).setBackgroundColor(divider);
+        content.findViewById(R.id.settings_sound_divider).setBackgroundColor(divider);
 
         TextView version = content.findViewById(R.id.settings_version);
         try {
@@ -1122,8 +1125,8 @@ public class MainActivity extends Activity {
             version.setVisibility(View.GONE);
         }
 
-        LinearLayout themeGroup = content.findViewById(R.id.theme_group);
-        LinearLayout surfaceGroup = content.findViewById(R.id.widget_surface_group);
+        RadioGroup themeGroup = content.findViewById(R.id.theme_group);
+        RadioGroup surfaceGroup = content.findViewById(R.id.widget_surface_group);
         styleSegmentTrack(themeGroup);
         styleSegmentTrack(surfaceGroup);
 
@@ -1133,39 +1136,48 @@ public class MainActivity extends Activity {
                 content.findViewById(R.id.theme_dark)};
         final int[] themeValues = {
                 ThemeHelper.MODE_SYSTEM, ThemeHelper.MODE_LIGHT, ThemeHelper.MODE_DARK};
-        final int[] selectedTheme = {ThemeHelper.getMode(this)};
-        paintSegments(themeSegments, themeValues, selectedTheme[0]);
-        for (int i = 0; i < themeSegments.length; i++) {
-            final int index = i;
-            themeSegments[i].setOnClickListener(v -> {
-                if (themeValues[index] == selectedTheme[0]) {
-                    return;
-                }
-                ThemeHelper.setMode(MainActivity.this, themeValues[index]);
-                dialog.dismiss();
-                recreate();
-            });
-        }
+        int themeMode = ThemeHelper.getMode(this);
+        themeGroup.check(themeIdFor(themeMode));
+        paintSegments(themeSegments, themeValues, themeMode);
+        themeGroup.setOnCheckedChangeListener((group, checkedId) -> {
+            int selected = themeModeFor(checkedId);
+            paintSegments(themeSegments, themeValues, selected);
+            if (selected == ThemeHelper.getMode(MainActivity.this)) {
+                return;
+            }
+            ThemeHelper.setMode(MainActivity.this, selected);
+            dialog.dismiss();
+            recreate();
+        });
 
         final TextView[] surfaceSegments = {
                 content.findViewById(R.id.widget_surface_default),
                 content.findViewById(R.id.widget_surface_clear)};
         final int[] surfaceValues = {
                 WidgetSurface.MATERIAL_DEFAULT, WidgetSurface.MATERIAL_CLEAR};
-        final int[] selectedSurface = {WidgetSurface.getMaterial(this)};
-        paintSegments(surfaceSegments, surfaceValues, selectedSurface[0]);
-        for (int i = 0; i < surfaceSegments.length; i++) {
-            final int index = i;
-            surfaceSegments[i].setOnClickListener(v -> {
-                if (surfaceValues[index] == selectedSurface[0]) {
-                    return;
-                }
-                WidgetSurface.setMaterial(MainActivity.this, surfaceValues[index]);
-                Widgets.updateAll(MainActivity.this);
-                selectedSurface[0] = surfaceValues[index];
-                paintSegments(surfaceSegments, surfaceValues, selectedSurface[0]);
-            });
-        }
+        int surface = WidgetSurface.getMaterial(this);
+        surfaceGroup.check(surface == WidgetSurface.MATERIAL_CLEAR
+                ? R.id.widget_surface_clear : R.id.widget_surface_default);
+        paintSegments(surfaceSegments, surfaceValues, surface);
+        surfaceGroup.setOnCheckedChangeListener((group, checkedId) -> {
+            int selected = checkedId == R.id.widget_surface_clear
+                    ? WidgetSurface.MATERIAL_CLEAR : WidgetSurface.MATERIAL_DEFAULT;
+            paintSegments(surfaceSegments, surfaceValues, selected);
+            if (selected == WidgetSurface.getMaterial(MainActivity.this)) {
+                return;
+            }
+            WidgetSurface.setMaterial(MainActivity.this, selected);
+            Widgets.updateAll(MainActivity.this);
+        });
+
+        Switch knobSound = content.findViewById(R.id.sw_knob_sound);
+        knobSound.setChecked(DialView.isTickSoundEnabled(this));
+        styleDgSwitch(knobSound);
+        knobSound.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            styleDgSwitch(knobSound);
+            DialView.setTickSoundEnabled(MainActivity.this, isChecked);
+            homeDial.setTickSound(isChecked);
+        });
 
         Switch rim = content.findViewById(R.id.sw_specular);
         rim.setChecked(WidgetSurface.hasSpecularRim(this));
@@ -1181,6 +1193,17 @@ public class MainActivity extends Activity {
                 ? R.string.settings_adb_state_granted
                 : R.string.settings_adb_state_required);
         adbState.setTextColor(t.muted);
+        content.findViewById(R.id.action_adb).setContentDescription(
+                getString(R.string.settings_adb) + ". " + adbState.getText());
+        content.findViewById(R.id.action_tile).setContentDescription(
+                getString(R.string.settings_tile) + ". "
+                        + getString(R.string.settings_tile_state));
+        content.findViewById(R.id.action_widget_pill).setContentDescription(
+                getString(R.string.settings_widget_pill));
+        content.findViewById(R.id.action_widget_compact).setContentDescription(
+                getString(R.string.settings_widget_compact));
+        content.findViewById(R.id.action_widget_expanded).setContentDescription(
+                getString(R.string.settings_widget_expanded));
 
         content.findViewById(R.id.action_adb).setOnClickListener(v -> {
             dialog.dismiss();
@@ -1219,6 +1242,26 @@ public class MainActivity extends Activity {
         bg.setCornerRadius(DgTheme.dp(this, 14));
         bg.setStroke(Math.max(1, (int) DgTheme.dp(this, 1)), t.border);
         track.setBackground(bg);
+    }
+
+    private static int themeIdFor(int mode) {
+        if (mode == ThemeHelper.MODE_LIGHT) {
+            return R.id.theme_light;
+        }
+        if (mode == ThemeHelper.MODE_DARK) {
+            return R.id.theme_dark;
+        }
+        return R.id.theme_system;
+    }
+
+    private static int themeModeFor(int id) {
+        if (id == R.id.theme_light) {
+            return ThemeHelper.MODE_LIGHT;
+        }
+        if (id == R.id.theme_dark) {
+            return ThemeHelper.MODE_DARK;
+        }
+        return ThemeHelper.MODE_SYSTEM;
     }
 
     private void paintSegments(TextView[] segments, int[] values, int selected) {

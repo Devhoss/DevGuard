@@ -105,6 +105,27 @@ public class DialView extends View {
         return ANGLES[ANGLES.length - 1];
     }
 
+    /** Stable key for the knob-sound preference in the shared devguard_state file. */
+    public static final String PREF_TICK_SOUND = "dial_tick_sound";
+    private static final String PREFS = "devguard_state";
+
+    /** Stored knob-sound preference. Off by default, matching the component contract. */
+    public static boolean isTickSoundEnabled(Context context) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(PREF_TICK_SOUND, false);
+    }
+
+    /** Persists the knob-sound preference in the existing SharedPreferences file. */
+    public static void setTickSoundEnabled(Context context, boolean enabled) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(PREF_TICK_SOUND, enabled).apply();
+    }
+
+    /** Whether this dial instance currently wants tick sound. */
+    public boolean isTickSoundOn() {
+        return tickWanted;
+    }
+
     /**
      * Optional tactile tick while dragging (off by default). Uses the bundled
      * res/raw/dial_tick.wav. Respects the system "touch sounds" setting.

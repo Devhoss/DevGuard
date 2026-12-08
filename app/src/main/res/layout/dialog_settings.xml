@@ -67,7 +67,7 @@
             android:id="@+id/btn_settings_back"
             android:layout_width="@dimen/dg_icon_button"
             android:layout_height="@dimen/dg_icon_button"
-            android:contentDescription="@string/settings_title"
+            android:contentDescription="@string/dg_action_back"
             android:padding="14dp"
             android:rotation="180"
             android:scaleType="centerInside"
@@ -116,7 +116,7 @@
             android:layout_height="wrap_content"
             android:text="@string/settings_appearance" />
 
-        <LinearLayout
+        <RadioGroup
             android:id="@+id/theme_group"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -124,39 +124,39 @@
             android:orientation="horizontal"
             android:padding="4dp">
 
-            <TextView
+            <RadioButton
                 android:id="@+id/theme_system"
                 style="@style/DgText.Label"
                 android:layout_width="0dp"
                 android:layout_height="48dp"
                 android:layout_weight="1"
-                android:clickable="true"
-                android:focusable="true"
+                android:button="@null"
+                android:contentDescription="@string/theme_system"
                 android:gravity="center"
                 android:text="@string/theme_system_short" />
 
-            <TextView
+            <RadioButton
                 android:id="@+id/theme_light"
                 style="@style/DgText.Label"
                 android:layout_width="0dp"
                 android:layout_height="48dp"
                 android:layout_weight="1"
-                android:clickable="true"
-                android:focusable="true"
+                android:button="@null"
+                android:contentDescription="@string/theme_light"
                 android:gravity="center"
                 android:text="@string/theme_light" />
 
-            <TextView
+            <RadioButton
                 android:id="@+id/theme_dark"
                 style="@style/DgText.Label"
                 android:layout_width="0dp"
                 android:layout_height="48dp"
                 android:layout_weight="1"
-                android:clickable="true"
-                android:focusable="true"
+                android:button="@null"
+                android:contentDescription="@string/theme_dark"
                 android:gravity="center"
                 android:text="@string/theme_dark" />
-        </LinearLayout>
+        </RadioGroup>
     </LinearLayout>
 
     <!-- Widget surface. -->
@@ -178,7 +178,7 @@
             android:layout_height="wrap_content"
             android:text="@string/settings_widget_surface" />
 
-        <LinearLayout
+        <RadioGroup
             android:id="@+id/widget_surface_group"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -186,28 +186,26 @@
             android:orientation="horizontal"
             android:padding="4dp">
 
-            <TextView
+            <RadioButton
                 android:id="@+id/widget_surface_default"
                 style="@style/DgText.Label"
                 android:layout_width="0dp"
                 android:layout_height="48dp"
                 android:layout_weight="1"
-                android:clickable="true"
-                android:focusable="true"
+                android:button="@null"
                 android:gravity="center"
                 android:text="@string/widget_surface_default" />
 
-            <TextView
+            <RadioButton
                 android:id="@+id/widget_surface_clear"
                 style="@style/DgText.Label"
                 android:layout_width="0dp"
                 android:layout_height="48dp"
                 android:layout_weight="1"
-                android:clickable="true"
-                android:focusable="true"
+                android:button="@null"
                 android:gravity="center"
                 android:text="@string/widget_surface_clear" />
-        </LinearLayout>
+        </RadioGroup>
 
         <View
             android:id="@+id/settings_widget_divider"
@@ -251,6 +249,7 @@
                 android:layout_height="48dp"
                 android:layout_marginStart="12dp"
                 android:background="@null"
+                android:contentDescription="@string/settings_specular_rim"
                 android:showText="false"
                 android:splitTrack="false"
                 android:switchMinWidth="56dp" />
@@ -266,6 +265,53 @@
         android:orientation="vertical"
         android:paddingStart="14dp"
         android:paddingEnd="14dp">
+
+        <LinearLayout
+            android:id="@+id/settings_sound_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:minHeight="56dp"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/settings_sound_label"
+                    style="@style/DgText.Label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/settings_knob_sound" />
+
+                <TextView
+                    android:id="@+id/settings_sound_desc"
+                    style="@style/DgText.Hint"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="@string/settings_knob_sound_desc" />
+            </LinearLayout>
+
+            <Switch
+                android:id="@+id/sw_knob_sound"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_marginStart="12dp"
+                android:background="@null"
+                android:contentDescription="@string/settings_knob_sound"
+                android:showText="false"
+                android:splitTrack="false"
+                android:switchMinWidth="56dp" />
+        </LinearLayout>
+
+        <View
+            android:id="@+id/settings_sound_divider"
+            android:layout_width="match_parent"
+            android:layout_height="1dp" />
 
         <LinearLayout
             android:id="@+id/action_adb"

@@ -1,5 +1,6 @@
 package com.devhoss.devguard;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
@@ -8,6 +9,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.ScrollView;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -16,8 +18,8 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 
 /**
- * The Settings surface must stay inside the window and keep 48dp targets at the
- * supported widths and font scales. Inflates and measures the real layout.
+ * The Settings surface must fit the real DG-01 dialog width (screen minus the 20dp
+ * gutter on each side), keep 48dp targets, and scroll inside a constrained viewport.
  */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35)
@@ -37,35 +39,57 @@ public class SettingsLayoutTest {
                 configuration.fontScale = fontScale;
                 context.getResources().updateConfiguration(
                         configuration, context.getResources().getDisplayMetrics());
-                int widthPx = (int) (width * context.getResources().getDisplayMetrics().density);
+                float density = context.getResources().getDisplayMetrics().density;
+                int screenWidth = (int) (width * density);
+                int dialogWidth = screenWidth - 2 * (int) (20 * density);
+                int viewport = (int) (600 * density);
+                String where = "settings @" + width + "dp/" + fontScale;
 
                 View root = LayoutInflater.from(context)
                         .inflate(R.layout.dialog_settings, new FrameLayout(context), false);
                 root.measure(
-                        View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
-                        View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+                        View.MeasureSpec.makeMeasureSpec(dialogWidth, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(viewport, View.MeasureSpec.EXACTLY));
                 root.layout(0, 0, root.getMeasuredWidth(), root.getMeasuredHeight());
-                String where = "settings @" + width + "dp/" + fontScale;
 
-                assertTrue(where + " measured too wide",
-                        root.getMeasuredWidth() <= widthPx);
-                assertNoHorizontalOverflow(root, widthPx, where);
+                assertTrue(where + " must be the real overlay width",
+                        root.getMeasuredWidth() == dialogWidth);
+                assertTrue(where + " must respect the dialog viewport",
+                        root.getMeasuredHeight() == viewport);
+                assertNoHorizontalOverflow(root, 0, dialogWidth, where);
                 assertTouchTargets(root, context, where);
+
+                ScrollView scroll = (ScrollView) root;
+                View content = scroll.getChildAt(0);
+                assertTrue(where + " content should exceed the viewport",
+                        content.getMeasuredHeight() > viewport);
+                int maxScroll = content.getMeasuredHeight() - viewport;
+                scroll.scrollTo(0, maxScroll);
+                assertTrue(where + " must be scrollable", scroll.getScrollY() > 0);
+
+                View lastRow = root.findViewById(R.id.action_widget_expanded);
+                View note = root.findViewById(R.id.settings_local_note);
+                assertTrue(where + " last widget row unreachable",
+                        lastRow.getBottom() - scroll.getScrollY() <= viewport);
+                assertTrue(where + " privacy note unreachable",
+                        note.getBottom() - scroll.getScrollY() <= viewport);
             }
         }
         RuntimeEnvironment.setQualifiers("w390dp-h800dp-xhdpi");
     }
 
-    private static void assertNoHorizontalOverflow(View view, int widthPx, String where) {
+    private static void assertNoHorizontalOverflow(
+            View view, int parentLeft, int widthPx, String where) {
         if (view.getVisibility() != View.VISIBLE) {
             return;
         }
-        assertTrue(where + " overflows: " + view.getRight() + " > " + widthPx,
-                view.getRight() <= widthPx);
+        int left = parentLeft + view.getLeft();
+        int right = parentLeft + view.getRight();
+        assertTrue(where + " overflows: " + right + " > " + widthPx, right <= widthPx);
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
             for (int i = 0; i < group.getChildCount(); i++) {
-                assertNoHorizontalOverflow(group.getChildAt(i), widthPx, where);
+                assertNoHorizontalOverflow(group.getChildAt(i), left, widthPx, where);
             }
         }
     }
@@ -74,8 +98,7 @@ public class SettingsLayoutTest {
         if (view.getVisibility() == View.VISIBLE
                 && view.isClickable() && view.getHeight() > 0) {
             int min = (int) (48 * context.getResources().getDisplayMetrics().density) - 1;
-            assertTrue(where + " target shorter than 48dp: " + view.getHeight()
-                            + " for " + context.getResources().getResourceEntryName(view.getId()),
+            assertTrue(where + " target shorter than 48dp: " + view.getHeight(),
                     view.getHeight() >= min);
         }
         if (view instanceof ViewGroup) {
