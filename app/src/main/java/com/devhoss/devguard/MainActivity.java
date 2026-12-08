@@ -3,6 +3,7 @@ package com.devhoss.devguard;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.app.StatusBarManager;
 import android.appwidget.AppWidgetManager;
 import android.content.ActivityNotFoundException;
@@ -23,6 +24,7 @@ import android.os.Looper;
 import android.provider.Settings;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.RadioGroup;
@@ -40,6 +42,7 @@ import com.devhoss.devguard.sessions.SessionController;
 import com.devhoss.devguard.sessions.SessionRuntime;
 import com.devhoss.devguard.sessions.SessionStatus;
 import com.devhoss.devguard.sessions.SessionUi;
+import com.devhoss.devguard.ui.DgOverlay;
 import com.devhoss.devguard.ui.DgTheme;
 import com.devhoss.devguard.ui.DgTypeface;
 import com.devhoss.devguard.ui.DgUi;
@@ -337,13 +340,7 @@ public class MainActivity extends Activity {
             refresh();
         });
 
-        snapshotRestore.setOnClickListener(v -> {
-            ModeController.Outcome outcome = ModeController.restoreDevelopmentMode(MainActivity.this);
-            if (outcome.message != null) {
-                Ui.toast(MainActivity.this, outcome.message);
-            }
-            refresh();
-        });
+        snapshotRestore.setOnClickListener(v -> showRestoreSnapshotConfirm());
         snapshotStatus.setOnClickListener(v -> showSnapshotDialog());
         sessionManage.setOnClickListener(v ->
                 startActivity(new Intent(MainActivity.this, SessionActivity.class)));
@@ -1156,52 +1153,442 @@ public class MainActivity extends Activity {
         dialog.show();
     }
 
-    private void showSnapshotDialog() {
-        View content = getLayoutInflater().inflate(R.layout.dialog_snapshot, null);
-        final AlertDialog dialog = Ui.dialog(this).setView(content).create();
+    // ------------------------------------------------------------ snapshot overlays
 
-        final Snapshot snapshot = SnapshotStore.load(this);
-        TextView state = content.findViewById(R.id.dialog_snapshot_state);
-        TextView detail = content.findViewById(R.id.dialog_snapshot_detail);
-        View forget = content.findViewById(R.id.dialog_forget);
+    private static final int RESTORE_CHANGED = 0;
+    private static final int RESTORE_SAME = 1;
+    private static final int RESTORE_LEFT_ALONE = 2;
+
+    private void showSnapshotDialog() {
+        Snapshot snapshot = SnapshotStore.load(this);
+        boolean unreadable = snapshot == null && SnapshotStore.hasUnreadable(this);
+        View content = getLayoutInflater().inflate(
+                R.layout.dialog_snapshot, new FrameLayout(this), false);
+        Dialog dialog = DgOverlay.show(this, content);
+        DgUi.panel(content);
+        DgTheme.Tokens t = DgTheme.get(this);
+
+        TextView label = content.findViewById(R.id.snapshot_label);
+        TextView title = content.findViewById(R.id.snapshot_title);
+        TextView modeState = content.findViewById(R.id.snapshot_mode_state);
+        TextView body = content.findViewById(R.id.snapshot_body);
+        LinearLayout lcd = content.findViewById(R.id.snapshot_lcd);
+        TextView lcdTitle = content.findViewById(R.id.snapshot_lcd_title);
+        TextView lcdVersion = content.findViewById(R.id.snapshot_lcd_version);
+        TextView lcdMeta = content.findViewById(R.id.snapshot_lcd_meta);
+        TextView lcdMarks = content.findViewById(R.id.snapshot_lcd_marks);
+        TextView save = content.findViewById(R.id.snapshot_save);
+        TextView forget = content.findViewById(R.id.snapshot_forget);
+        TextView done = content.findViewById(R.id.snapshot_done);
+
+        label.setTextColor(t.muted);
+        title.setTextColor(t.ink);
+        modeState.setTextColor(t.muted);
+        body.setTextColor(t.muted);
+        DgUi.lcd(lcd);
+        lcdTitle.setTextColor(t.lcdInk);
+        lcdVersion.setTextColor(t.lcdInk);
+        lcdMeta.setTextColor(t.lcdInk);
+        lcdMarks.setTextColor(t.lcdInk);
+        content.findViewById(R.id.snapshot_lcd_divider).setBackgroundColor(
+                (t.lcdInk & 0x00FFFFFF) | 0x55000000);
+        DgUi.hardButton(save, true);
+        DgUi.softButton(forget);
+        DgUi.softButton(done);
+
+        boolean safeMode = DevSettings.currentMode(this) == DevSettings.Mode.SAFE;
+        modeState.setText(safeMode
+                ? R.string.dg_snapshot_mode_safe : R.string.dg_snapshot_mode_dev);
+        modeState.setTextColor(safeMode ? DgTheme.WARN : t.muted);
 
         if (snapshot != null) {
-            state.setText(R.string.snapshot_saved);
-            detail.setText(getString(R.string.dg_snapshot_summary,
-                    Ui.timestamp(this, snapshot.timestamp), snapshot.version));
+            title.setText(getString(R.string.snapshot_version, snapshot.version));
+            body.setText(R.string.snapshot_dialog_body);
+            lcdTitle.setText(R.string.dg_snapshot_lcd_saved);
+            lcdVersion.setText(getString(R.string.dg_snapshot_short_version, snapshot.version));
+            lcdMeta.setText(snapshotMeta(snapshot));
+            lcdMarks.setText(getString(R.string.dg_lcd_settings,
+                    mark(snapshot.devOptions), mark(snapshot.usb),
+                    snapshotWirelessMark(snapshot)));
+            DgUi.led(content.findViewById(R.id.snapshot_led), DgTheme.ACCENT);
+            save.setVisibility(View.VISIBLE);
             forget.setVisibility(View.VISIBLE);
+            forget.setOnClickListener(v -> showForgetSnapshotConfirm(dialog));
+        } else if (unreadable) {
+            title.setText(R.string.dg_snapshot_unreadable_title);
+            body.setText(R.string.dg_snapshot_unreadable_body);
+            lcdTitle.setText(R.string.dg_snapshot_lcd_unreadable);
+            lcdVersion.setText("");
+            lcdMeta.setText(R.string.dg_snapshot_unreadable_meta);
+            lcdMarks.setVisibility(View.GONE);
+            DgUi.led(content.findViewById(R.id.snapshot_led), DgTheme.DANGER);
+            save.setVisibility(View.GONE);
+            forget.setVisibility(View.VISIBLE);
+            forget.setOnClickListener(v -> showForgetSnapshotConfirm(dialog));
         } else {
-            state.setText(R.string.snapshot_none);
-            detail.setText(R.string.snapshot_none_desc);
+            title.setText(R.string.dg_snapshot_none_title);
+            body.setText(R.string.dg_snapshot_none_body);
+            lcdTitle.setText(R.string.dg_snapshot_lcd_none);
+            lcdVersion.setText("");
+            lcdMeta.setText(R.string.dg_snapshot_none_meta);
+            lcdMarks.setVisibility(View.GONE);
+            DgUi.led(content.findViewById(R.id.snapshot_led), t.led);
+            save.setVisibility(View.VISIBLE);
             forget.setVisibility(View.GONE);
         }
 
-        content.findViewById(R.id.dialog_save).setOnClickListener(v -> {
-            if (!DevSettings.hasPermission(MainActivity.this)) {
+        save.setOnClickListener(v -> {
+            if (!DevSettings.hasPermission(this)) {
                 dialog.dismiss();
                 openSetup();
                 return;
             }
-            SnapshotStore.capture(MainActivity.this);
-            Ui.toast(MainActivity.this, getString(R.string.snapshot_saved_toast));
+            SnapshotStore.capture(this);
+            Ui.toast(this, getString(R.string.snapshot_saved_toast));
             dialog.dismiss();
             refresh();
         });
+        done.setOnClickListener(v -> dialog.dismiss());
+    }
 
-        forget.setOnClickListener(v -> new AlertDialog.Builder(MainActivity.this, R.style.AppTheme_Dialog)
-                .setTitle(R.string.snapshot_delete_confirm_title)
-                .setMessage(R.string.snapshot_delete_confirm_body)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.snapshot_forget, (d, which) -> {
-                    SnapshotStore.forget(MainActivity.this);
-                    Ui.toast(MainActivity.this, getString(R.string.snapshot_forgotten_toast));
-                    dialog.dismiss();
-                    refresh();
-                })
-                .show());
+    private static String mark(boolean value) {
+        return value ? "\u25A0" : "\u25A1";
+    }
 
-        content.findViewById(R.id.dialog_close).setOnClickListener(v -> dialog.dismiss());
-        dialog.show();
+    private String snapshotWirelessMark(Snapshot snapshot) {
+        if (!DevSettings.supportsWireless()) {
+            return "--";
+        }
+        if (snapshot.wireless == Snapshot.WIRELESS_UNKNOWN) {
+            return "?";
+        }
+        return mark(snapshot.wireless == Snapshot.WIRELESS_ON);
+    }
+
+    private String snapshotMeta(Snapshot snapshot) {
+        return snapshot.timestamp > 0
+                ? Ui.timestamp(this, snapshot.timestamp)
+                : getString(R.string.dg_snapshot_timestamp_unknown);
+    }
+
+    private String booleanText(Boolean value) {
+        if (value == null) {
+            return getString(R.string.preview_current_unknown);
+        }
+        return getString(value ? R.string.state_on : R.string.state_off);
+    }
+
+    private void showForgetSnapshotConfirm(Dialog parent) {
+        Snapshot snapshot = SnapshotStore.load(this);
+        boolean unreadable = snapshot == null && SnapshotStore.hasUnreadable(this);
+        if (snapshot == null && !unreadable) {
+            parent.dismiss();
+            refresh();
+            return;
+        }
+        View content = getLayoutInflater().inflate(
+                R.layout.dialog_snapshot_forget, new FrameLayout(this), false);
+        Dialog dialog = DgOverlay.show(this, content);
+        DgUi.panel(content);
+        DgTheme.Tokens t = DgTheme.get(this);
+
+        TextView title = content.findViewById(R.id.forget_title);
+        TextView body = content.findViewById(R.id.forget_body);
+        LinearLayout lcd = content.findViewById(R.id.forget_lcd);
+        TextView lcdTitle = content.findViewById(R.id.forget_lcd_title);
+        TextView lcdCount = content.findViewById(R.id.forget_lcd_count);
+        TextView lcdMeta = content.findViewById(R.id.forget_lcd_meta);
+        TextView lcdWarning = content.findViewById(R.id.forget_lcd_warning);
+        TextView confirm = content.findViewById(R.id.forget_confirm);
+        TextView cancel = content.findViewById(R.id.forget_cancel);
+
+        title.setTextColor(t.ink);
+        body.setTextColor(t.muted);
+        DgUi.lcd(lcd);
+        lcdTitle.setTextColor(t.lcdInk);
+        lcdCount.setTextColor(t.lcdInk);
+        lcdMeta.setTextColor(t.lcdInk);
+        lcdWarning.setTextColor(t.lcdInk);
+        content.findViewById(R.id.forget_lcd_divider).setBackgroundColor(
+                (t.lcdInk & 0x00FFFFFF) | 0x55000000);
+        DgUi.hardButton(confirm, false);
+        DgUi.softButton(cancel);
+        DgUi.led(content.findViewById(R.id.forget_led), DgTheme.DANGER);
+
+        if (snapshot != null) {
+            body.setText(getString(R.string.dg_snapshot_forget_body, snapshot.version));
+            lcdTitle.setText(getString(R.string.dg_snapshot_lcd_version, snapshot.version));
+            lcdCount.setText(getString(R.string.dg_snapshot_settings_count, 3));
+            lcdMeta.setText(snapshotMeta(snapshot));
+        } else {
+            title.setText(R.string.dg_snapshot_forget_unreadable_title);
+            body.setText(R.string.dg_snapshot_forget_unreadable_body);
+            lcdTitle.setText(R.string.dg_snapshot_lcd_unreadable);
+            lcdCount.setText("");
+            lcdMeta.setText(R.string.dg_snapshot_unreadable_meta);
+        }
+
+        confirm.setOnClickListener(v -> {
+            if (!dialog.isShowing()) {
+                return;
+            }
+            dialog.dismiss();
+            parent.dismiss();
+            SnapshotStore.forget(this);
+            Ui.toast(this, getString(R.string.snapshot_forgotten_toast));
+            refresh();
+        });
+        cancel.setOnClickListener(v -> dialog.dismiss());
+    }
+
+    private void showRestoreSnapshotConfirm() {
+        Snapshot snapshot = SnapshotStore.load(this);
+        if (snapshot == null) {
+            showSnapshotDialog();
+            return;
+        }
+        View content = getLayoutInflater().inflate(
+                R.layout.dialog_snapshot_restore, new FrameLayout(this), false);
+        Dialog dialog = DgOverlay.show(this, content);
+        DgUi.panel(content);
+        DgTheme.Tokens t = DgTheme.get(this);
+
+        TextView title = content.findViewById(R.id.restore_title);
+        TextView body = content.findViewById(R.id.restore_body);
+        LinearLayout lcd = content.findViewById(R.id.restore_lcd);
+        LinearLayout lines = content.findViewById(R.id.restore_lines);
+        TextView summary = content.findViewById(R.id.restore_summary);
+        TextView confirm = content.findViewById(R.id.restore_confirm);
+        TextView cancel = content.findViewById(R.id.restore_cancel);
+
+        title.setTextColor(t.ink);
+        body.setTextColor(t.muted);
+        DgUi.lcd(lcd);
+        summary.setTextColor(t.lcdInk);
+        content.findViewById(R.id.restore_divider).setBackgroundColor(
+                (t.lcdInk & 0x00FFFFFF) | 0x55000000);
+        DgUi.hardButton(confirm, true);
+        DgUi.softButton(cancel);
+        DgUi.led(content.findViewById(R.id.restore_led), DgTheme.ACCENT);
+
+        title.setText(getString(R.string.dg_snapshot_restore_title, snapshot.version));
+        body.setText(getString(R.string.dg_snapshot_restore_body,
+                snapshot.timestamp > 0
+                        ? Ui.timestamp(this, snapshot.timestamp)
+                        : getString(R.string.dg_snapshot_timestamp_unknown)));
+
+        int changes = 0;
+        int same = 0;
+        int left = 0;
+        int state = addRestoreLine(lines, getString(R.string.dev_options_title),
+                DevSettings.isDevOptionsEnabled(this), snapshot.devOptions, null);
+        if (state == RESTORE_CHANGED) changes++; else if (state == RESTORE_SAME) same++; else left++;
+        state = addRestoreLine(lines, getString(R.string.usb_title),
+                DevSettings.isUsbEnabled(this), snapshot.usb, null);
+        if (state == RESTORE_CHANGED) changes++; else if (state == RESTORE_SAME) same++; else left++;
+        if (!DevSettings.supportsWireless()) {
+            state = addRestoreLine(lines, getString(R.string.wifi_title), null, null,
+                    getString(R.string.dg_snapshot_wifi_unsupported));
+        } else if (snapshot.wireless == Snapshot.WIRELESS_UNKNOWN) {
+            state = addRestoreLine(lines, getString(R.string.wifi_title), null, null,
+                    getString(R.string.dg_snapshot_wifi_unknown));
+        } else {
+            state = addRestoreLine(lines, getString(R.string.wifi_title),
+                    DevSettings.isWirelessEnabled(this),
+                    snapshot.wireless == Snapshot.WIRELESS_ON, null);
+        }
+        if (state == RESTORE_CHANGED) changes++; else if (state == RESTORE_SAME) same++; else left++;
+
+        String summaryText = getString(R.string.dg_snapshot_restore_summary, changes, same);
+        if (left > 0) {
+            summaryText = getString(
+                    R.string.dg_snapshot_summary_with_left, summaryText, left);
+        }
+        summary.setText(summaryText);
+
+        confirm.setOnClickListener(v -> {
+            if (!dialog.isShowing()) {
+                return;
+            }
+            dialog.dismiss();
+            ModeController.Outcome outcome = ModeController.restoreDevelopmentMode(this);
+            refresh();
+            showSnapshotResult(outcome, snapshot);
+        });
+        cancel.setOnClickListener(v -> dialog.dismiss());
+    }
+
+    private int addRestoreLine(
+            LinearLayout container,
+            String label,
+            Boolean current,
+            Boolean saved,
+            String leftAloneReason) {
+        DgTheme.Tokens t = DgTheme.get(this);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        int pad = (int) DgTheme.dp(this, 2);
+        row.setPadding(0, pad, 0, pad);
+        TextView left = new TextView(this);
+        left.setTypeface(DgTypeface.lcd(this));
+        left.setTextSize(19);
+        left.setTextColor(t.lcdInk);
+        TextView right = new TextView(this);
+        right.setTypeface(DgTypeface.lcd(this));
+        right.setTextSize(19);
+        right.setTextColor(t.lcdInk);
+        int state;
+        if (leftAloneReason != null) {
+            left.setText(getString(
+                    R.string.dg_snapshot_left_reason, label, leftAloneReason));
+            right.setText(R.string.dg_snapshot_left_alone);
+            right.setAlpha(0.55f);
+            state = RESTORE_LEFT_ALONE;
+        } else {
+            boolean change = current == null || current.booleanValue() != saved;
+            left.setText(getString(R.string.dg_snapshot_value_arrow,
+                    label, booleanText(current), booleanText(saved)));
+            right.setText(change ? R.string.dg_snapshot_change : R.string.dg_snapshot_same);
+            if (!change) {
+                right.setAlpha(0.55f);
+            }
+            state = change ? RESTORE_CHANGED : RESTORE_SAME;
+        }
+        row.addView(left, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(right);
+        container.addView(row);
+        return state;
+    }
+
+    private void showSnapshotResult(ModeController.Outcome outcome, Snapshot snapshot) {
+        View content = getLayoutInflater().inflate(
+                R.layout.dialog_snapshot_result, new FrameLayout(this), false);
+        Dialog dialog = DgOverlay.showBottom(this, content);
+        DgUi.panel(content);
+        DgTheme.Tokens t = DgTheme.get(this);
+
+        TextView label = content.findViewById(R.id.result_label);
+        TextView title = content.findViewById(R.id.result_title);
+        LinearLayout lcd = content.findViewById(R.id.result_lcd);
+        TextView message = content.findViewById(R.id.result_message);
+        LinearLayout lines = content.findViewById(R.id.result_lines);
+        TextView summary = content.findViewById(R.id.result_summary);
+        TextView done = content.findViewById(R.id.result_done);
+        TextView meta = content.findViewById(R.id.result_meta);
+
+        label.setTextColor(t.muted);
+        title.setTextColor(t.ink);
+        meta.setTextColor(t.muted);
+        DgUi.lcd(lcd);
+        message.setTextColor(t.lcdInk);
+        summary.setTextColor(t.lcdInk);
+        content.findViewById(R.id.result_divider).setBackgroundColor(
+                (t.lcdInk & 0x00FFFFFF) | 0x55000000);
+        content.findViewById(R.id.result_handle).setBackgroundColor(t.border);
+        DgUi.hardButton(done, false);
+
+        int labelRes;
+        int summaryRes;
+        int ledColor;
+        switch (outcome.status) {
+            case SUCCESS:
+                labelRes = R.string.dg_snapshot_result_restored;
+                summaryRes = R.string.dg_snapshot_result_summary_ok;
+                ledColor = DgTheme.ACCENT;
+                break;
+            case PARTIAL:
+                labelRes = R.string.dg_snapshot_result_partial;
+                summaryRes = R.string.dg_snapshot_result_summary_partial;
+                ledColor = DgTheme.WARN;
+                break;
+            case FAILURE:
+            default:
+                labelRes = R.string.dg_snapshot_result_failed;
+                summaryRes = R.string.dg_snapshot_result_summary_failed;
+                ledColor = DgTheme.DANGER;
+                break;
+        }
+        label.setText(labelRes);
+        title.setText(getString(R.string.snapshot_version, snapshot.version));
+        message.setText(outcome.message != null
+                ? outcome.message : getString(R.string.dg_snapshot_result_no_message));
+        DgUi.led(content.findViewById(R.id.result_led), ledColor);
+
+        int left = 0;
+        left += addResultLine(lines, getString(R.string.dev_options_title),
+                snapshot.devOptions, DevSettings.isDevOptionsEnabled(this), null) == RESTORE_LEFT_ALONE ? 1 : 0;
+        left += addResultLine(lines, getString(R.string.usb_title),
+                snapshot.usb, DevSettings.isUsbEnabled(this), null) == RESTORE_LEFT_ALONE ? 1 : 0;
+        if (!DevSettings.supportsWireless()) {
+            left += addResultLine(lines, getString(R.string.wifi_title), null, null,
+                    getString(R.string.dg_snapshot_wifi_unsupported)) == RESTORE_LEFT_ALONE ? 1 : 0;
+        } else if (snapshot.wireless == Snapshot.WIRELESS_UNKNOWN) {
+            left += addResultLine(lines, getString(R.string.wifi_title), null, null,
+                    getString(R.string.dg_snapshot_wifi_unknown)) == RESTORE_LEFT_ALONE ? 1 : 0;
+        } else {
+            left += addResultLine(lines, getString(R.string.wifi_title),
+                    snapshot.wireless == Snapshot.WIRELESS_ON,
+                    DevSettings.isWirelessEnabled(this), null) == RESTORE_LEFT_ALONE ? 1 : 0;
+        }
+
+        String summaryText = getString(summaryRes);
+        if (left > 0) {
+            summaryText = getString(
+                    R.string.dg_snapshot_summary_with_left, summaryText, left);
+        }
+        summary.setText(summaryText);
+        meta.setText(snapshot.timestamp > 0
+                ? getString(R.string.dg_snapshot_result_meta,
+                        Ui.timestamp(this, snapshot.timestamp), snapshot.version)
+                : getString(R.string.snapshot_version, snapshot.version));
+        done.setOnClickListener(v -> dialog.dismiss());
+    }
+
+    private int addResultLine(
+            LinearLayout container,
+            String label,
+            Boolean saved,
+            Boolean current,
+            String leftAloneReason) {
+        DgTheme.Tokens t = DgTheme.get(this);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        int pad = (int) DgTheme.dp(this, 2);
+        row.setPadding(0, pad, 0, pad);
+        TextView left = new TextView(this);
+        left.setTypeface(DgTypeface.lcd(this));
+        left.setTextSize(19);
+        left.setTextColor(t.lcdInk);
+        TextView right = new TextView(this);
+        right.setTypeface(DgTypeface.lcd(this));
+        right.setTextSize(19);
+        right.setTextColor(t.lcdInk);
+        int state;
+        if (leftAloneReason != null) {
+            left.setText(getString(
+                    R.string.dg_snapshot_left_reason, label, leftAloneReason));
+            right.setText(R.string.dg_snapshot_left_alone);
+            right.setAlpha(0.55f);
+            state = RESTORE_LEFT_ALONE;
+        } else {
+            left.setText(getString(R.string.dg_snapshot_value_arrow,
+                    label, booleanText(current), booleanText(saved)));
+            boolean match = current != null && current.booleanValue() == saved;
+            right.setText(match
+                    ? R.string.dg_snapshot_now_match : R.string.dg_snapshot_now_differs);
+            if (!match) {
+                right.setAlpha(1f);
+            } else {
+                right.setAlpha(0.55f);
+            }
+            state = match ? RESTORE_SAME : RESTORE_CHANGED;
+        }
+        row.addView(left, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(right);
+        container.addView(row);
+        return state;
     }
 
     private void requestTile() {

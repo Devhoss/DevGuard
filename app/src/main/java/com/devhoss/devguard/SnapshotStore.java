@@ -24,6 +24,15 @@ public final class SnapshotStore {
         return load(context) != null;
     }
 
+    /**
+     * True when a payload is stored but cannot be decoded. Read-only diagnosis: the
+     * legacy key and format are untouched, and the payload is never rewritten here.
+     */
+    public static boolean hasUnreadable(Context context) {
+        String raw = prefs(context).getString(KEY_SNAPSHOT, null);
+        return raw != null && Snapshot.fromJson(raw) == null;
+    }
+
     /** Reads the live system state and stores it, replacing any existing snapshot. */
     public static Snapshot capture(Context context) {
         Snapshot snapshot = new Snapshot(
