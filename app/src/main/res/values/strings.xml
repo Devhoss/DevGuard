@@ -216,6 +216,21 @@
     <string name="editor_preview_section">Preview against this device</string>
     <string name="setting_leave_unchanged">Leave unchanged</string>
 
+    <!-- DG-01 editor -->
+    <string name="dg_editor_subtitle">DG-01 · PROFILE EDITOR</string>
+    <string name="editor_subtitle_new">NEW PROFILE</string>
+    <string name="editor_subtitle_current">FROM THIS DEVICE</string>
+    <string name="editor_name_section">NAME</string>
+    <string name="editor_description_section">DESCRIPTION</string>
+    <string name="editor_booleans_section">TURN ON</string>
+    <string name="editor_scales_section">ANIMATION SCALES</string>
+    <string name="editor_unchanged_short">UNCHANGED</string>
+    <string name="editor_save_hint">Saving stores the profile. It does not change device settings.</string>
+    <string name="editor_discard_title">Discard changes?</string>
+    <string name="editor_discard_body">Your edits to this profile will be lost.</string>
+    <string name="editor_discard_confirm">Discard</string>
+    <string name="editor_keep_editing">Keep editing</string>
+
     <string name="session_start_title">Start timed session</string>
     <string name="session_duration_label">Duration</string>
     <string name="session_duration_custom">Custom (minutes)</string>

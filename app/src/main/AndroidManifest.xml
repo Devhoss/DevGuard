@@ -38,7 +38,8 @@
         <activity
             android:name=".profiles.ProfileEditorActivity"
             android:exported="false"
-            android:parentActivityName=".profiles.ProfilesActivity" />
+            android:parentActivityName=".profiles.ProfilesActivity"
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".sessions.SessionActivity"
