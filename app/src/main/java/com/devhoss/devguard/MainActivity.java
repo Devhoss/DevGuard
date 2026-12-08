@@ -667,6 +667,9 @@ public class MainActivity extends Activity {
         }
         pendingProfileId = null;
         updateProfileSelector();
+        if (!sessionActive) {
+            updateTimerUi();
+        }
         updatePrimaryAction();
     }
 
@@ -732,6 +735,7 @@ public class MainActivity extends Activity {
             row.setOnClickListener(v -> {
                 selectedProfile = profile;
                 updateProfileSelector();
+                updateTimerUi();
                 updatePrimaryAction();
                 dialogHolder[0].dismiss();
             });

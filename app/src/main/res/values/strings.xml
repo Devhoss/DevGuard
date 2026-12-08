@@ -154,7 +154,7 @@
     <string name="profiles_manage">Manage profiles</string>
     <string name="profiles_entry_desc">Saved developer environments you can apply in one tap.</string>
     <string name="profiles_title">Profiles</string>
-    <string name="profiles_count">%1$d saved</string>
+    <string name="profiles_count">%1$d SAVED · %2$d FREE</string>
     <string name="profiles_new">New profile</string>
     <string name="profiles_save_current">Save current configuration</string>
     <string name="profiles_empty">No profiles yet</string>
@@ -308,7 +308,7 @@
     <string name="session_notif_not_now">Not now</string>
     <string name="session_dashboard_remaining">%1$s · %2$s left</string>
     <string name="session_dashboard_active_partial">%1$s (partly applied) · %2$s left</string>
-    <string name="session_profiles_blocked_active">A timed session is running. End it before starting another.</string>
+    <string name="session_profiles_blocked_active">A timed session is running. End it before starting another. %1$s</string>
     <string name="session_profiles_blocked_review">A session needs review before a new one can start.</string>
 
     <!-- DG-01 console copy -->
@@ -410,5 +410,38 @@
     <string name="dg_snapshot_summary">Saved %1$s · Snapshot v%2$d</string>
     <string name="dg_dial_desc_off">Timer: off</string>
     <string name="dg_dial_desc_minutes">Timer: %1$d minutes</string>
+
+
+    <!-- DG-01 profiles, empty state and apply results -->
+    <string name="dg_profiles_subtitle">DG-01 · PROFILE LIBRARY</string>
+    <string name="dg_slots_label">SLOTS</string>
+    <string name="dg_slots_used">%1$d USED</string>
+    <string name="dg_no_profiles_lcd">NO PROFILES_</string>
+    <string name="dg_profiles_empty_hint">SAVE A SETUP, RECALL IT IN ONE TAP</string>
+    <string name="dg_quick_start">QUICK START</string>
+    <string name="dg_save_current">SAVE CURRENT</string>
+    <string name="dg_state_applied">APPLIED</string>
+    <string name="dg_state_partial">PARTIAL</string>
+    <string name="dg_state_custom">CUSTOM ENV</string>
+    <string name="dg_state_unsupported">UNSUPPORTED</string>
+    <string name="dg_profiles_empty_note">Save current captures the settings your device has right now.</string>
+    <string name="dg_template_add">ADD</string>
+    <string name="dg_template_saved">SAVED</string>
+    <string name="dg_template_limit">LIMIT</string>
+    <string name="dg_apply_title">APPLY PROFILE</string>
+    <string name="dg_apply_review">Review each change before writing to the device.</string>
+    <string name="dg_apply_result_applied">PROFILE APPLIED</string>
+    <string name="dg_apply_result_partial">PROFILE PARTLY APPLIED</string>
+    <string name="dg_apply_result_failed">PROFILE APPLY FAILED</string>
+    <string name="dg_apply_summary">%1$d OF %2$d APPLIED</string>
+    <string name="dg_result_note_success">All requested settings were read back successfully.</string>
+    <string name="dg_result_note_partial">Failed settings are unchanged. No automatic undo was performed.</string>
+    <string name="dg_result_status_ok">OK</string>
+    <string name="dg_result_status_failed">FAILED</string>
+    <string name="dg_result_status_unsupported">UNSUPPORTED</string>
+    <string name="dg_result_status_already">MATCH</string>
+    <string name="dg_result_status_skipped">SKIPPED</string>
+    <string name="dg_result_line">%1$s → %2$s</string>
+    <string name="dg_result_line_reason">%1$s</string>
 
 </resources>

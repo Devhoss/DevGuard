@@ -46,6 +46,13 @@ public final class DgUi {
         view.setTextColor(HardButton.textColor(view.getContext(), accent));
     }
 
+    public static void led(View view, int color) {
+        GradientDrawable led = new GradientDrawable();
+        led.setShape(GradientDrawable.OVAL);
+        led.setColor(color);
+        view.setBackground(led);
+    }
+
     public static void softButton(TextView view) {
         view.setBackground(HardButton.createSecondary(view.getContext()));
         view.setTextColor(HardButton.secondaryTextColor(view.getContext()));
