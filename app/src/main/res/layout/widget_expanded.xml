@@ -17,8 +17,8 @@
             android:layout_width="18dp"
             android:layout_height="18dp"
             android:contentDescription="@null"
-            android:src="@drawable/ic_tile"
-            android:tint="@color/mint" />
+            android:src="@drawable/ic_brand_mark"
+            android:tint="@color/brand_signal" />
 
         <TextView
             android:id="@+id/w_brand"

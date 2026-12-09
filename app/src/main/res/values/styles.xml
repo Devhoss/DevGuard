@@ -194,4 +194,11 @@
         <item name="android:gravity">center_vertical</item>
     </style>
 
+    <!-- Launch theme: system splash (v31+) or a matching first frame, then AppTheme. -->
+    <style name="Theme.DevGuard.Launch" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@drawable/splash_legacy</item>
+        <item name="android:statusBarColor">@color/splash_background</item>
+        <item name="android:navigationBarColor">@color/splash_background</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
 </resources>

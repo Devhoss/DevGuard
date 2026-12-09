@@ -1866,7 +1866,7 @@ public class MainActivity extends Activity {
                     statusBar.requestAddTileService(
                             new ComponentName(this, SettingsTileService.class),
                             getString(R.string.tile_label),
-                            Icon.createWithResource(this, R.drawable.ic_tile),
+                            Icon.createWithResource(this, R.drawable.ic_qs_dev),
                             getMainExecutor(),
                             result -> {
                                 if (result == null || result

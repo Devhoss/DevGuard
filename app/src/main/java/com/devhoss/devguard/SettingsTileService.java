@@ -68,7 +68,8 @@ public class SettingsTileService extends TileService {
         boolean dev = DevSettings.currentMode(this) == DevSettings.Mode.DEVELOPMENT;
         tile.setState(dev ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
         tile.setLabel(getString(R.string.tile_label));
-        tile.setIcon(Icon.createWithResource(this, R.drawable.ic_tile));
+        tile.setIcon(Icon.createWithResource(this,
+                dev ? R.drawable.ic_qs_dev : R.drawable.ic_qs_safe));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             tile.setSubtitle(getString(dev ? R.string.tile_sub_dev : R.string.tile_sub_safe));
         }
