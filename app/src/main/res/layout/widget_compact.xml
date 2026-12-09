@@ -1,15 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 2x2: header, LCD and action key sized to fit the declared 118dp minimum height. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/w_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/bg_widget_card"
+    android:gravity="center_vertical"
     android:orientation="vertical"
-    android:padding="14dp">
+    android:padding="6dp">
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="18dp"
+        android:layout_height="14dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -18,36 +20,35 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:fontFamily="monospace"
-            android:letterSpacing="0.08"
+            android:fontFamily="@font/space_mono_bold"
+            android:letterSpacing="0.06"
             android:maxLines="1"
             android:text="@string/app_name"
             android:textAllCaps="true"
             android:textColor="@color/widget_brand_text"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+            android:textSize="9sp" />
 
         <ImageView
             android:id="@+id/w_led_dev"
-            android:layout_width="8dp"
-            android:layout_height="8dp"
-            android:layout_marginStart="6dp"
+            android:layout_width="7dp"
+            android:layout_height="7dp"
+            android:layout_marginStart="5dp"
             android:contentDescription="@null"
             android:src="@drawable/dot_off" />
 
         <ImageView
             android:id="@+id/w_led_usb"
-            android:layout_width="8dp"
-            android:layout_height="8dp"
-            android:layout_marginStart="6dp"
+            android:layout_width="7dp"
+            android:layout_height="7dp"
+            android:layout_marginStart="5dp"
             android:contentDescription="@null"
             android:src="@drawable/dot_off" />
 
         <ImageView
             android:id="@+id/w_led_wifi"
-            android:layout_width="8dp"
-            android:layout_height="8dp"
-            android:layout_marginStart="6dp"
+            android:layout_width="7dp"
+            android:layout_height="7dp"
+            android:layout_marginStart="5dp"
             android:contentDescription="@null"
             android:src="@drawable/dot_off" />
     </LinearLayout>
@@ -55,31 +56,32 @@
     <TextView
         android:id="@+id/w_status_line"
         android:layout_width="match_parent"
-        android:layout_height="46dp"
-        android:layout_marginTop="10dp"
+        android:layout_height="34dp"
+        android:layout_marginStart="8dp"
+        android:layout_marginTop="4dp"
+        android:layout_marginEnd="8dp"
         android:background="@drawable/bg_widget_lcd"
         android:ellipsize="end"
-        android:fontFamily="monospace"
+        android:fontFamily="@font/vt323"
         android:gravity="center_vertical"
         android:maxLines="1"
-        android:paddingStart="10dp"
-        android:paddingEnd="10dp"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
         android:text="@string/dg_mode_safe"
         android:textColor="@color/widget_brand_lcd_ink"
-        android:textSize="24sp" />
+        android:textSize="20sp" />
 
     <TextView
         android:id="@+id/w_mode_action"
         android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:layout_marginTop="10dp"
+        android:layout_height="44dp"
+        android:layout_marginTop="4dp"
         android:background="@drawable/bg_widget_button_primary"
-        android:fontFamily="monospace"
+        android:fontFamily="@font/space_mono_bold"
         android:gravity="center"
-        android:letterSpacing="0.1"
+        android:letterSpacing="0.08"
         android:text="@string/action_safe"
         android:textAllCaps="true"
         android:textColor="@color/widget_brand_signal_ink"
-        android:textSize="12sp"
-        android:textStyle="bold" />
+        android:textSize="10sp" />
 </LinearLayout>

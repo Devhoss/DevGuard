@@ -7,6 +7,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.os.Bundle;
+import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
 
@@ -20,9 +21,10 @@ public final class Widgets {
 
     private static final int REQ_MODE = 100;
     private static final int REQ_OPEN = 101;
-    private static final int REQ_DEV = 102;
-    private static final int REQ_USB = 103;
-    private static final int REQ_WIFI = 104;
+    // Package-private so the widget tests can prove each control owns a distinct request.
+    static final int REQ_DEV = 102;
+    static final int REQ_USB = 103;
+    static final int REQ_WIFI = 104;
 
     private Widgets() {
     }
@@ -97,6 +99,33 @@ public final class Widgets {
         return widthDp > 0 && heightDp > 0 && heightDp * 2 >= widthDp * 3;
     }
 
+    /** Below this width the flat pill drops the LED so the wordmark can stay complete. */
+    static final int PILL_LED_MIN_WIDTH_DP = 130;
+
+    static boolean showPillLed(int widthDp) {
+        return widthDp <= 0 || widthDp >= PILL_LED_MIN_WIDTH_DP;
+    }
+
+    static float pillWordmarkSp(int widthDp) {
+        return showPillLed(widthDp) ? 10f : 8f;
+    }
+
+    /** The mode readout shared by the Compact LCD and the Expanded LCD chip. */
+    static int modeText(boolean dev) {
+        return dev ? R.string.dg_mode_dev : R.string.dg_mode_safe;
+    }
+
+    /** LCD fill with or without the Specular Highlight Rim, independent of the card rim. */
+    static int lcdBackground(Context context) {
+        return WidgetSurface.hasSpecularRim(context)
+                ? R.drawable.bg_widget_lcd_rim : R.drawable.bg_widget_lcd;
+    }
+
+    static int lcdChipBackground(Context context) {
+        return WidgetSurface.hasSpecularRim(context)
+                ? R.drawable.bg_widget_lcd_chip_rim : R.drawable.bg_widget_lcd_chip;
+    }
+
     /** Colours for the widget text and switch art, depending on the surface material. */
     private static final class Palette {
         final int textColor;
@@ -166,6 +195,11 @@ public final class Widgets {
 
         if (layout == R.layout.widget_pill) {
             // Nothing but the LED, label and switch: the whole pill is the toggle.
+            // At the narrowest cells the LED gives way so DEVGUARD stays complete.
+            views.setViewVisibility(R.id.w_pill_led,
+                    showPillLed(widthDp) ? View.VISIBLE : View.GONE);
+            views.setTextViewTextSize(R.id.w_pill_brand,
+                    TypedValue.COMPLEX_UNIT_SP, pillWordmarkSp(widthDp));
             views.setImageViewResource(R.id.w_pill_led,
                     dev ? R.drawable.dot_on : palette.offDot);
             views.setTextColor(R.id.w_pill_brand, palette.textColor);
@@ -200,17 +234,18 @@ public final class Widgets {
             if (!hasPermission) {
                 status = context.getString(R.string.widget_setup_needed);
             } else {
-                status = context.getString(dev ? R.string.dg_mode_dev : R.string.dg_mode_safe);
+                status = context.getString(modeText(dev));
             }
             views.setTextViewText(R.id.w_status_line, status);
+            views.setInt(R.id.w_status_line, "setBackgroundResource", lcdBackground(context));
             views.setTextColor(R.id.w_status_line,
                     context.getColor(R.color.widget_brand_lcd_ink));
             views.setOnClickPendingIntent(R.id.w_root, openApp(context));
             return views;
         }
 
-        views.setTextViewText(R.id.w_mode_chip, context.getString(
-                dev ? R.string.dg_mode_dev : R.string.dg_mode_safe));
+        views.setTextViewText(R.id.w_mode_chip, context.getString(modeText(dev)));
+        views.setInt(R.id.w_mode_chip, "setBackgroundResource", lcdChipBackground(context));
         views.setTextColor(R.id.w_mode_chip,
                 context.getColor(R.color.widget_brand_lcd_ink));
 
@@ -244,10 +279,15 @@ public final class Widgets {
         views.setImageViewResource(dotId, enabled ? R.drawable.dot_on : palette.offDot);
         views.setInt(valueId, "setBackgroundResource",
                 enabled ? R.drawable.widget_pill_switch_on : palette.offSwitchBackground);
-        views.setContentDescription(rowId, context.getString(R.string.widget_row_content,
-                label, context.getString(enabled ? R.string.state_on : R.string.state_off)));
+        String description = context.getString(R.string.widget_row_content, label,
+                context.getString(enabled ? R.string.state_on : R.string.state_off));
+        views.setContentDescription(rowId, description);
+        views.setContentDescription(valueId, description);
         if (action != null) {
-            views.setOnClickPendingIntent(rowId, broadcast(context, action, requestCode));
+            // The row and its switch share one PendingIntent: either affordance toggles once.
+            PendingIntent toggle = broadcast(context, action, requestCode);
+            views.setOnClickPendingIntent(rowId, toggle);
+            views.setOnClickPendingIntent(valueId, toggle);
         }
     }
 
@@ -255,9 +295,13 @@ public final class Widgets {
                                         int rowId, int dotId, int valueId, String label) {
         views.setImageViewResource(dotId, palette.offDot);
         views.setInt(valueId, "setBackgroundResource", palette.offSwitchBackground);
-        views.setContentDescription(rowId, context.getString(R.string.widget_row_content, label,
-                context.getString(R.string.widget_wifi_unavailable)));
-        views.setOnClickPendingIntent(rowId, openApp(context));
+        String description = context.getString(R.string.widget_row_content, label,
+                context.getString(R.string.widget_wifi_unavailable));
+        views.setContentDescription(rowId, description);
+        views.setContentDescription(valueId, description);
+        PendingIntent open = openApp(context);
+        views.setOnClickPendingIntent(rowId, open);
+        views.setOnClickPendingIntent(valueId, open);
     }
 
     private static PendingIntent broadcast(Context context, String action, int requestCode) {

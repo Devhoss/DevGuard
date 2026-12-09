@@ -18,28 +18,27 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:fontFamily="monospace"
-            android:letterSpacing="0.08"
+            android:fontFamily="@font/space_mono_bold"
+            android:letterSpacing="0.06"
             android:maxLines="1"
             android:text="@string/app_name"
             android:textAllCaps="true"
             android:textColor="@color/widget_brand_text"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+            android:textSize="10sp" />
 
         <TextView
             android:id="@+id/w_mode_chip"
             android:layout_width="wrap_content"
-            android:layout_height="28dp"
+            android:layout_height="24dp"
             android:background="@drawable/bg_widget_lcd_chip"
-            android:fontFamily="monospace"
+            android:fontFamily="@font/vt323"
             android:gravity="center"
             android:maxLines="1"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
             android:text="@string/dg_mode_safe"
             android:textColor="@color/widget_brand_lcd_ink"
-            android:textSize="16sp" />
+            android:textSize="15sp" />
     </LinearLayout>
 
     <!-- RemoteViews only supports a fixed set of view classes: a 1dp TextView is the divider. -->
@@ -68,15 +67,14 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="10dp"
             android:layout_weight="1"
-            android:fontFamily="monospace"
-            android:letterSpacing="0.06"
-            android:maxLines="1"
             android:ellipsize="end"
+            android:fontFamily="@font/space_mono_regular"
+            android:letterSpacing="0.04"
+            android:maxLines="1"
             android:text="@string/widget_dev_options"
             android:textAllCaps="true"
             android:textColor="@color/widget_brand_text"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+            android:textSize="9sp" />
 
         <TextView
             android:id="@+id/w_dev_value"
@@ -110,15 +108,14 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="10dp"
             android:layout_weight="1"
-            android:fontFamily="monospace"
-            android:letterSpacing="0.06"
-            android:maxLines="1"
             android:ellipsize="end"
+            android:fontFamily="@font/space_mono_regular"
+            android:letterSpacing="0.04"
+            android:maxLines="1"
             android:text="@string/widget_usb"
             android:textAllCaps="true"
             android:textColor="@color/widget_brand_text"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+            android:textSize="9sp" />
 
         <TextView
             android:id="@+id/w_usb_value"
@@ -153,14 +150,13 @@
             android:layout_marginStart="10dp"
             android:layout_weight="1"
             android:ellipsize="end"
-            android:fontFamily="monospace"
-            android:letterSpacing="0.06"
+            android:fontFamily="@font/space_mono_regular"
+            android:letterSpacing="0.04"
             android:maxLines="1"
             android:text="@string/widget_wifi_short"
             android:textAllCaps="true"
             android:textColor="@color/widget_brand_text"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+            android:textSize="9sp" />
 
         <TextView
             android:id="@+id/w_wifi_value"
@@ -180,12 +176,11 @@
         android:layout_height="46dp"
         android:layout_marginTop="4dp"
         android:background="@drawable/bg_widget_button_primary"
-        android:fontFamily="monospace"
+        android:fontFamily="@font/space_mono_bold"
         android:gravity="center"
-        android:letterSpacing="0.1"
+        android:letterSpacing="0.08"
         android:text="@string/action_safe"
         android:textAllCaps="true"
         android:textColor="@color/widget_brand_signal_ink"
-        android:textSize="12sp"
-        android:textStyle="bold" />
+        android:textSize="10sp" />
 </LinearLayout>

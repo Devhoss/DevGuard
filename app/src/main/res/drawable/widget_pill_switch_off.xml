@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Safe Mode: muted track, white thumb parked left. -->
+<!-- Safe Mode: muted track, warm ivory thumb parked left. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="rectangle">
@@ -10,11 +10,8 @@
     </item>
     <item
         android:bottom="3dp"
+        android:drawable="@drawable/widget_thumb"
         android:left="3dp"
         android:right="21dp"
-        android:top="3dp">
-        <shape android:shape="oval">
-            <solid android:color="@color/widget_brand_thumb_off" />
-        </shape>
-    </item>
+        android:top="3dp" />
 </layer-list>

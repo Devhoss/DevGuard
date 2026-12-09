@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Small LCD chip for the expanded widget header. -->
+<!-- Small matte LCD chip for the expanded header, used when the rim is off. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
-    <corners android:radius="8dp" />
+    <corners android:radius="12dp" />
     <solid android:color="@color/widget_brand_lcd" />
     <stroke
         android:width="2dp"
