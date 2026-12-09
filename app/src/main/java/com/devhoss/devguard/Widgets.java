@@ -97,21 +97,15 @@ public final class Widgets {
         return widthDp > 0 && heightDp > 0 && heightDp * 2 >= widthDp * 3;
     }
 
-    /** Colours for the widget text and status pills, depending on the surface material. */
+    /** Colours for the widget text and switch art, depending on the surface material. */
     private static final class Palette {
         final int textColor;
-        final int dimColor;
-        final int offPillBackground;
-        final int offPillText;
         final int offDot;
         final int offSwitchBackground;
         final int offTrack;
 
         Palette(Context context, boolean clear, boolean rim) {
             textColor = context.getColor(clear ? R.color.clear_text : R.color.widget_brand_text);
-            dimColor = context.getColor(clear ? R.color.clear_text_dim : R.color.widget_brand_dim);
-            offPillBackground = clear ? R.drawable.bg_widget_pill_clear : R.drawable.bg_widget_pill_off;
-            offPillText = dimColor;
             offDot = clear ? R.drawable.dot_clear_off : R.drawable.dot_off;
             // On the Clear surface the toggle track goes transparent instead of gray.
             // The off-state switch keeps a specular rim stroke only when the rim
@@ -153,6 +147,8 @@ public final class Widgets {
 
         if (layout == R.layout.widget_pill_tall) {
             // Upright switch: thumb at the top means Development Mode, at the bottom Safe Mode.
+            views.setImageViewResource(R.id.w_pill_led,
+                    dev ? R.drawable.dot_on : palette.offDot);
             views.setTextColor(R.id.w_pill_brand, palette.textColor);
             views.setInt(R.id.w_pill_track, "setBackgroundResource",
                     dev ? R.drawable.bg_widget_track_on : palette.offTrack);
@@ -169,7 +165,9 @@ public final class Widgets {
         }
 
         if (layout == R.layout.widget_pill) {
-            // Nothing but the switch: the whole pill is the toggle.
+            // Nothing but the LED, label and switch: the whole pill is the toggle.
+            views.setImageViewResource(R.id.w_pill_led,
+                    dev ? R.drawable.dot_on : palette.offDot);
             views.setTextColor(R.id.w_pill_brand, palette.textColor);
             views.setImageViewResource(R.id.w_pill_switch,
                     dev ? R.drawable.widget_pill_switch_on : palette.offSwitchBackground);
@@ -182,11 +180,6 @@ public final class Widgets {
         }
 
         views.setTextColor(R.id.w_brand, palette.textColor);
-        views.setTextViewText(R.id.w_mode_chip, context.getString(
-                dev ? R.string.mode_dev_short : R.string.mode_safe_short));
-        views.setInt(R.id.w_mode_chip, "setBackgroundResource",
-                dev ? R.drawable.bg_widget_pill_on : palette.offPillBackground);
-        views.setTextColor(R.id.w_mode_chip, dev ? signalInk : palette.offPillText);
 
         views.setTextViewText(R.id.w_mode_action, context.getString(
                 dev ? R.string.action_safe : R.string.action_restore));
@@ -197,17 +190,29 @@ public final class Widgets {
                 broadcast(context, ACTION_MODE, REQ_MODE));
 
         if (layout == R.layout.widget_compact) {
-            views.setTextColor(R.id.w_status_line, palette.dimColor);
+            views.setImageViewResource(R.id.w_led_dev,
+                    dev ? R.drawable.dot_on : palette.offDot);
+            views.setImageViewResource(R.id.w_led_usb,
+                    usb ? R.drawable.dot_on : palette.offDot);
+            views.setImageViewResource(R.id.w_led_wifi,
+                    wifi ? R.drawable.dot_on : palette.offDot);
             CharSequence status;
             if (!hasPermission) {
                 status = context.getString(R.string.widget_setup_needed);
             } else {
-                status = context.getString(dev ? R.string.tile_state_dev : R.string.tile_state_safe);
+                status = context.getString(dev ? R.string.dg_mode_dev : R.string.dg_mode_safe);
             }
             views.setTextViewText(R.id.w_status_line, status);
+            views.setTextColor(R.id.w_status_line,
+                    context.getColor(R.color.widget_brand_lcd_ink));
             views.setOnClickPendingIntent(R.id.w_root, openApp(context));
             return views;
         }
+
+        views.setTextViewText(R.id.w_mode_chip, context.getString(
+                dev ? R.string.dg_mode_dev : R.string.dg_mode_safe));
+        views.setTextColor(R.id.w_mode_chip,
+                context.getColor(R.color.widget_brand_lcd_ink));
 
         views.setTextColor(R.id.w_dev_label, palette.textColor);
         views.setTextColor(R.id.w_usb_label, palette.textColor);
@@ -237,12 +242,8 @@ public final class Widgets {
                                 int rowId, int dotId, int valueId, boolean enabled,
                                 String label, String action, int requestCode) {
         views.setImageViewResource(dotId, enabled ? R.drawable.dot_on : palette.offDot);
-        views.setTextViewText(valueId,
-                context.getString(enabled ? R.string.state_on : R.string.state_off));
         views.setInt(valueId, "setBackgroundResource",
-                enabled ? R.drawable.bg_widget_pill_on : palette.offPillBackground);
-        views.setTextColor(valueId,
-                enabled ? context.getColor(R.color.widget_brand_signal_ink) : palette.offPillText);
+                enabled ? R.drawable.widget_pill_switch_on : palette.offSwitchBackground);
         views.setContentDescription(rowId, context.getString(R.string.widget_row_content,
                 label, context.getString(enabled ? R.string.state_on : R.string.state_off)));
         if (action != null) {
@@ -253,9 +254,7 @@ public final class Widgets {
     private static void bindUnavailable(Context context, RemoteViews views, Palette palette,
                                         int rowId, int dotId, int valueId, String label) {
         views.setImageViewResource(dotId, palette.offDot);
-        views.setTextViewText(valueId, context.getString(R.string.widget_wifi_unavailable));
-        views.setInt(valueId, "setBackgroundResource", palette.offPillBackground);
-        views.setTextColor(valueId, palette.offPillText);
+        views.setInt(valueId, "setBackgroundResource", palette.offSwitchBackground);
         views.setContentDescription(rowId, context.getString(R.string.widget_row_content, label,
                 context.getString(R.string.widget_wifi_unavailable)));
         views.setOnClickPendingIntent(rowId, openApp(context));

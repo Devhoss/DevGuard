@@ -9,61 +9,77 @@
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="18dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
-
-        <ImageView
-            android:layout_width="18dp"
-            android:layout_height="18dp"
-            android:contentDescription="@null"
-            android:src="@drawable/ic_brand_mark"
-            android:tint="@color/brand_signal" />
 
         <TextView
             android:id="@+id/w_brand"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
             android:layout_weight="1"
+            android:fontFamily="monospace"
+            android:letterSpacing="0.08"
+            android:maxLines="1"
             android:text="@string/app_name"
+            android:textAllCaps="true"
             android:textColor="@color/widget_brand_text"
-            android:textSize="15sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/w_mode_chip"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_widget_pill_off"
-            android:paddingStart="10dp"
-            android:paddingTop="3dp"
-            android:paddingEnd="10dp"
-            android:paddingBottom="3dp"
-            android:text="@string/mode_safe_short"
-            android:textColor="@color/widget_brand_dim"
             android:textSize="11sp"
             android:textStyle="bold" />
+
+        <ImageView
+            android:id="@+id/w_led_dev"
+            android:layout_width="8dp"
+            android:layout_height="8dp"
+            android:layout_marginStart="6dp"
+            android:contentDescription="@null"
+            android:src="@drawable/dot_off" />
+
+        <ImageView
+            android:id="@+id/w_led_usb"
+            android:layout_width="8dp"
+            android:layout_height="8dp"
+            android:layout_marginStart="6dp"
+            android:contentDescription="@null"
+            android:src="@drawable/dot_off" />
+
+        <ImageView
+            android:id="@+id/w_led_wifi"
+            android:layout_width="8dp"
+            android:layout_height="8dp"
+            android:layout_marginStart="6dp"
+            android:contentDescription="@null"
+            android:src="@drawable/dot_off" />
     </LinearLayout>
 
     <TextView
         android:id="@+id/w_status_line"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="7dp"
-        android:text="@string/tile_state_safe"
-        android:textColor="@color/widget_brand_dim"
-        android:textSize="12sp" />
+        android:layout_height="46dp"
+        android:layout_marginTop="10dp"
+        android:background="@drawable/bg_widget_lcd"
+        android:ellipsize="end"
+        android:fontFamily="monospace"
+        android:gravity="center_vertical"
+        android:maxLines="1"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
+        android:text="@string/dg_mode_safe"
+        android:textColor="@color/widget_brand_lcd_ink"
+        android:textSize="24sp" />
 
     <TextView
         android:id="@+id/w_mode_action"
         android:layout_width="match_parent"
-        android:layout_height="40dp"
-        android:layout_marginTop="9dp"
+        android:layout_height="48dp"
+        android:layout_marginTop="10dp"
         android:background="@drawable/bg_widget_button_primary"
+        android:fontFamily="monospace"
         android:gravity="center"
+        android:letterSpacing="0.1"
         android:text="@string/action_safe"
+        android:textAllCaps="true"
         android:textColor="@color/widget_brand_signal_ink"
-        android:textSize="13sp"
+        android:textSize="12sp"
         android:textStyle="bold" />
 </LinearLayout>

@@ -14,7 +14,7 @@
         android:right="21dp"
         android:top="3dp">
         <shape android:shape="oval">
-            <solid android:color="#FFFFFF" />
+            <solid android:color="@color/widget_brand_thumb_off" />
         </shape>
     </item>
 </layer-list>

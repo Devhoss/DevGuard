@@ -10,4 +10,8 @@
     <color name="widget_brand_signal_ink">#1A0A04</color>
     <color name="widget_brand_action_bg">#ECE9E1</color>
     <color name="widget_brand_action_ink">#15171A</color>
+    <color name="widget_brand_thumb_off">#6D7076</color>
+    <color name="widget_brand_lcd">#1D2A1C</color>
+    <color name="widget_brand_lcd_ink">#8FE06F</color>
+    <color name="widget_brand_lcd_frame">#2B2B27</color>
 </resources>

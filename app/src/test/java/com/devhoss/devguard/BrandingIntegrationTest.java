@@ -12,7 +12,6 @@ import android.graphics.drawable.AdaptiveIconDrawable;
 import android.graphics.drawable.Drawable;
 import android.view.LayoutInflater;
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
@@ -76,16 +75,38 @@ public class BrandingIntegrationTest {
     }
 
     @Test
-    public void widgetHeadersInflateWithTheirBrandMark() {
+    public void widgetsUseTheBrandControlLanguage() {
         Context context = RuntimeEnvironment.getApplication();
-        for (int layout : new int[]{R.layout.widget_pill, R.layout.widget_pill_tall,
-                R.layout.widget_compact, R.layout.widget_expanded}) {
-            View root = LayoutInflater.from(context)
-                    .inflate(layout, new FrameLayout(context), false);
-            ImageView mark = findMark(root);
-            assertNotNull("widget is missing the brand mark", mark);
-            assertNotNull("widget brand mark has no drawable", mark.getDrawable());
+
+        for (int layout : new int[]{R.layout.widget_pill, R.layout.widget_pill_tall}) {
+            View pill = inflate(layout);
+            assertEquals("DEVGUARD", ((TextView) pill.findViewById(R.id.w_pill_brand))
+                    .getText().toString().toUpperCase());
+            assertNotNull("pill is missing its LED", pill.findViewById(R.id.w_pill_led));
         }
+
+        View compact = inflate(R.layout.widget_compact);
+        assertEquals("DEVGUARD", ((TextView) compact.findViewById(R.id.w_brand))
+                .getText().toString().toUpperCase());
+        assertNotNull(compact.findViewById(R.id.w_led_dev));
+        assertNotNull(compact.findViewById(R.id.w_led_usb));
+        assertNotNull(compact.findViewById(R.id.w_led_wifi));
+        assertNotNull("compact is missing its LCD strip",
+                compact.findViewById(R.id.w_status_line).getBackground());
+
+        View expanded = inflate(R.layout.widget_expanded);
+        assertEquals("DEVGUARD", ((TextView) expanded.findViewById(R.id.w_brand))
+                .getText().toString().toUpperCase());
+        assertNotNull(expanded.findViewById(R.id.w_mode_chip));
+        assertNotNull(expanded.findViewById(R.id.w_dev_value));
+        assertNotNull(expanded.findViewById(R.id.w_usb_value));
+        assertNotNull(expanded.findViewById(R.id.w_wifi_value));
+    }
+
+    private static View inflate(int layout) {
+        Context context = RuntimeEnvironment.getApplication();
+        return LayoutInflater.from(context)
+                .inflate(layout, new FrameLayout(context), false);
     }
 
     @Test
@@ -128,22 +149,6 @@ public class BrandingIntegrationTest {
             assertNull("screen " + layouts[i] + " must stay wordmark-only",
                     root.findViewById(R.id.settings_brand_mark));
         }
-    }
-
-    private static ImageView findMark(View view) {
-        if (view instanceof ImageView) {
-            return (ImageView) view;
-        }
-        if (view instanceof ViewGroup) {
-            ViewGroup group = (ViewGroup) view;
-            for (int i = 0; i < group.getChildCount(); i++) {
-                ImageView found = findMark(group.getChildAt(i));
-                if (found != null) {
-                    return found;
-                }
-            }
-        }
-        return null;
     }
 
     @Test

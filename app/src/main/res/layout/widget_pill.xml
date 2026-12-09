@@ -6,27 +6,30 @@
     android:background="@drawable/bg_widget_card"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingStart="12dp"
+    android:paddingStart="16dp"
     android:paddingEnd="10dp">
 
     <ImageView
-        android:layout_width="14dp"
-        android:layout_height="14dp"
-        android:layout_marginEnd="6dp"
+        android:id="@+id/w_pill_led"
+        android:layout_width="10dp"
+        android:layout_height="10dp"
         android:contentDescription="@null"
-        android:src="@drawable/ic_brand_mark"
-        android:tint="@color/brand_signal" />
+        android:src="@drawable/dot_on" />
 
     <TextView
         android:id="@+id/w_pill_brand"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
         android:layout_weight="1"
         android:ellipsize="end"
+        android:fontFamily="monospace"
+        android:letterSpacing="0.08"
         android:maxLines="1"
         android:text="@string/app_name"
+        android:textAllCaps="true"
         android:textColor="@color/widget_brand_text"
-        android:textSize="14sp"
+        android:textSize="11sp"
         android:textStyle="bold" />
 
     <ImageView
