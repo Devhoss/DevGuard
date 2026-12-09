@@ -28,12 +28,20 @@ public class LcdDrawable extends Drawable {
     private Shader inner, glare;
 
     public LcdDrawable(Context c) {
+        this(c, false);
+    }
+
+    /**
+     * @param compact smaller bezel and content insets for badge-sized LCDs (step numbers);
+     *                the full-size treatment is unchanged when false.
+     */
+    public LcdDrawable(Context c, boolean compact) {
         t = DgTheme.get(c);
-        radius = DgTheme.dp(c, 16);
-        bezel = DgTheme.dp(c, 5);
-        pad = bezel + DgTheme.dp(c, 10);
-        lineGap = DgTheme.dp(c, 3);
-        shadowH = DgTheme.dp(c, 14);
+        radius = DgTheme.dp(c, compact ? 7 : 16);
+        bezel = DgTheme.dp(c, compact ? 2 : 5);
+        pad = bezel + DgTheme.dp(c, compact ? 2 : 10);
+        lineGap = DgTheme.dp(c, compact ? 2 : 3);
+        shadowH = DgTheme.dp(c, compact ? 4 : 14);
     }
 
     public void setTokens(DgTheme.Tokens tokens) {

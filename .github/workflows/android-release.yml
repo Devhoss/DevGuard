@@ -51,10 +51,22 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: ./gradlew :app:assembleRelease --no-daemon
 
-      - name: Verify the APK signature and report the certificate
+      - name: Verify the APK signature and the published signing identity
         run: |
           APK=$(ls app/build/outputs/apk/release/*.apk)
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          # Public certificate metadata of the published v1.0.4 release, not a secret.
+          EXPECTED="e30ef61b3d254348f389d9a2acdf12500c3254a75d466304ab7c4a449b913ab1"
+
+          "$APKSIGNER" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/apksigner.txt"
+          ACTUAL=$(sed -n 's/.*certificate SHA-256 digest: //p' "$RUNNER_TEMP/apksigner.txt" | head -n 1 | tr -d ':' | tr 'A-F' 'a-f')
+          if [ -z "$ACTUAL" ] || [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "Release signing certificate does not match the published v1.0.4 identity." >&2
+            echo "expected: $EXPECTED" >&2
+            echo "actual:   $ACTUAL" >&2
+            exit 1
+          fi
+          echo "Signing certificate matches the published v1.0.4 identity: $ACTUAL"
 
       - name: Generate the SHA-256 checksum
         run: |

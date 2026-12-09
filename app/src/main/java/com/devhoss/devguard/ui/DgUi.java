@@ -28,6 +28,11 @@ public final class DgUi {
         view.setBackground(new LcdDrawable(view.getContext()));
     }
 
+    /** Badge-sized LCD with a slimmer bezel, for the setup step numbers. */
+    public static void lcdBadge(View view) {
+        view.setBackground(new LcdDrawable(view.getContext(), true));
+    }
+
     /** The 44/48 dp square key used in headers and compact control rows. */
     public static void iconButton(View view) {
         Context c = view.getContext();

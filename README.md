@@ -234,8 +234,9 @@ what was *not* covered and how the debug harness works, is in
   wireless link is back.
 - Wi-Fi detection enumerates every network, so a connected VPN does not look like "no Wi-Fi".
 - No app rules, no Tasker/Shizuku integration, no remote control — deliberately out of scope.
-- Timed sessions restore through an exact alarm; if the system delays the alarm, the restore
-  happens when it fires and the session screen reports the delay.
+- Timed sessions restore through an AlarmManager alarm: exact when the scheduling mode and
+  permission allow it, with an inexact alarm as the guaranteed fallback. Android may delay an
+  inexact alarm; the restore then happens when it fires and the session screen reports the delay.
 - Widgets refresh on actions and whenever the app refreshes; there is no polling.
 
 ---

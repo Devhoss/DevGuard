@@ -9,6 +9,7 @@ import android.Manifest;
 import android.app.Application;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -26,6 +27,7 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.shadows.ShadowToast;
 
 /** ADB onboarding: DG theme integration, both permission states and the real actions. */
@@ -244,6 +246,80 @@ public class SetupActivityTest {
             assertEquals("command must not ellipsize at " + width + "dp",
                     0, command.getLayout().getEllipsisCount(0));
         }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void stepBadgesRenderTheirNumbersAtCommonWidths() {
+        launch();
+        int badgeSize = dp(activity, 28);
+        int[] ids = {R.id.setup_step_1, R.id.setup_step_2, R.id.setup_step_3};
+        for (int width : WIDTHS) {
+            // Measure the live screen so the styling applied by SetupActivity is under test.
+            View root = activity.findViewById(R.id.setup_root);
+            int widthPx = dp(activity, width);
+            root.measure(View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(dp(activity, 800),
+                            View.MeasureSpec.AT_MOST));
+            root.layout(0, 0, root.getMeasuredWidth(), root.getMeasuredHeight());
+
+            for (int i = 0; i < ids.length; i++) {
+                TextView badge = root.findViewById(ids[i]);
+                String where = "step " + (i + 1) + " @" + width + "dp";
+                assertEquals(where, badgeSize, badge.getWidth());
+                assertEquals(where, badgeSize, badge.getHeight());
+
+                int contentWidth = badge.getWidth()
+                        - badge.getPaddingLeft() - badge.getPaddingRight();
+                int contentHeight = badge.getHeight()
+                        - badge.getPaddingTop() - badge.getPaddingBottom();
+                assertTrue(where + " content area too small: "
+                                + contentWidth + "x" + contentHeight,
+                        contentWidth >= dp(activity, 16) && contentHeight >= dp(activity, 16));
+
+                assertEquals(where, String.valueOf(i + 1), badge.getText().toString());
+                assertNotNull(where, badge.getLayout());
+                assertEquals(where + " must not ellipsize",
+                        0, badge.getLayout().getEllipsisCount(0));
+                assertTrue(where + " text wider than the content area",
+                        badge.getLayout().getLineWidth(0) <= contentWidth);
+                // The line box carries font leading, so measure the painted digit itself.
+                android.graphics.Rect glyph = new android.graphics.Rect();
+                String number = badge.getText().toString();
+                badge.getPaint().getTextBounds(number, 0, number.length(), glyph);
+                assertTrue(where + " glyph wider than the content area: "
+                                + glyph.width() + " > " + contentWidth,
+                        glyph.width() <= contentWidth);
+                assertTrue(where + " glyph taller than the content area: "
+                                + glyph.height() + " > " + contentHeight,
+                        glyph.height() <= contentHeight);
+                assertTrue(where + " glyph is empty", glyph.height() > 0);
+                assertEquals(where + " must be centred horizontally",
+                        Gravity.CENTER_HORIZONTAL,
+                        badge.getGravity() & Gravity.HORIZONTAL_GRAVITY_MASK);
+                assertEquals(where + " must be centred vertically",
+                        Gravity.CENTER_VERTICAL,
+                        badge.getGravity() & Gravity.VERTICAL_GRAVITY_MASK);
+                assertEquals(where, DgTheme.get(activity).lcdInk,
+                        badge.getCurrentTextColor());
+            }
+        }
+    }
+
+    @Test
+    public void fullSizeLcdKeepsItsLargerBezel() {
+        launch();
+        View badge = activity.findViewById(R.id.setup_step_1);
+        View lcd = activity.findViewById(R.id.setup_command_lcd);
+        android.graphics.Rect padding = new android.graphics.Rect();
+
+        assertTrue(badge.getBackground().getPadding(padding));
+        assertTrue("badge must use the compact inset: " + padding.left,
+                padding.left < dp(activity, 8));
+
+        assertTrue(lcd.getBackground().getPadding(padding));
+        assertTrue("full LCD keeps its bezel inset: " + padding.left,
+                padding.left >= dp(activity, 14));
     }
 
     private static void assertNoHorizontalOverflow(

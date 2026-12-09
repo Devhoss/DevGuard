@@ -71,8 +71,10 @@ sha256sum app/build/outputs/apk/release/DevGuard-1.1.0.apk
 ## GitHub Actions signing
 
 The manual workflow `.github/workflows/android-release.yml` (`workflow_dispatch`
-only) runs the tests, builds and verifies a signed APK and uploads it with its
-SHA-256 checksum as a workflow artifact. It never creates a tag or a release.
+only) runs the tests, builds a signed APK, verifies its signature, compares the signer's
+SHA-256 certificate fingerprint with the published v1.0.4 identity (failing the run on a
+mismatch) and uploads the APK with its SHA-256 checksum as a workflow artifact. It never
+creates a tag or a release.
 
 Configure these repository secrets with `gh secret set <NAME>` (paste the value
 when prompted; do not pass secrets on a shared command line):
@@ -87,11 +89,19 @@ when prompted; do not pass secrets on a shared command line):
 Workflow dispatch runs only on the repository's own branches, so fork pull
 requests never receive these secrets.
 
-## Publish a release manually (after review)
+## Release order
 
-1. Merge the reviewed candidate to `main`.
-2. Download the verified APK artifact from the workflow run.
-3. Create the tag and release explicitly (never from the workflow):
+The workflow shows up in the Actions "Run workflow" picker only after
+`.github/workflows/android-release.yml` exists on the repository's default branch.
+
+1. Merge the approved code to `main`.
+2. Configure the four repository secrets (see above).
+3. Open GitHub Actions, select **Android release candidate** and dispatch it on `main`.
+4. Wait until the tests, the signed build and the certificate-fingerprint verification pass.
+   A wrong key fails the run with
+   `Release signing certificate does not match the published v1.0.4 identity.`
+5. Download and inspect the APK/checksum artifact from that run.
+6. Only then create the release tag and GitHub Release manually:
    ```bash
    git tag -a v1.1.0 -m "DevGuard 1.1.0"
    git push origin v1.1.0
@@ -99,4 +109,5 @@ requests never receive these secrets.
        --repo Devhoss/DevGuard --title "DevGuard 1.1.0" \
        --notes-file docs/releases/v1.1.0.md
    ```
-4. Attach the checksum next to the APK and verify the downloaded asset before announcing it.
+   Attach the checksum next to the APK and verify the downloaded asset before announcing it.
+   The workflow itself never creates a tag or publishes anything.

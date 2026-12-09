@@ -47,7 +47,7 @@ public class SetupActivity extends Activity {
         DgUi.iconButton(copy);
         DgUi.hardButton(findViewById(R.id.btn_recheck), true);
         for (int id : new int[]{R.id.setup_step_1, R.id.setup_step_2, R.id.setup_step_3}) {
-            DgUi.lcd(findViewById(id));
+            DgUi.lcdBadge(findViewById(id));
         }
 
         DgTheme.Tokens t = DgTheme.get(this);
