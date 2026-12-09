@@ -112,6 +112,10 @@ public class MainActivity extends Activity {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Runnable sessionDeadlineCallback;
+    private boolean resumed;
+    private boolean destroyed;
+    /** Monotonic token: only the newest summary request may touch the UI. */
+    private long sessionSummaryGeneration;
     private final Runnable refreshRunnable = new Runnable() {
         @Override
         public void run() {
@@ -168,7 +172,8 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        cancelSessionDeadlineUpdate();
+        destroyed = true;
+        invalidateSessionSummary();
         if (profileStore != null) {
             profileStore.close();
             profileStore = null;
@@ -182,6 +187,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        resumed = true;
         // Keep home-screen widgets truthful whenever the app comes back to the front.
         Widgets.updateAll(this);
         for (String key : DevSettings.ALL_KEYS) {
@@ -206,11 +212,12 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        resumed = false;
+        invalidateSessionSummary();
         if (lcdCursor != null) {
             lcdCursor.stop();
         }
         handler.removeCallbacks(refreshRunnable);
-        cancelSessionDeadlineUpdate();
         try {
             getContentResolver().unregisterContentObserver(observer);
         } catch (RuntimeException ignored) {
@@ -406,25 +413,26 @@ public class MainActivity extends Activity {
      */
     private void loadSessionSummary(boolean reconcileFirst) {
         cancelSessionDeadlineUpdate();
-        if (timerValue == null) {
+        if (timerValue == null || !resumed || destroyed) {
             return;
         }
+        final long requestGeneration = ++sessionSummaryGeneration;
         boolean queued = SessionUi.submit(() -> {
             SessionController controller = SessionRuntime.controller(this);
             try {
                 SessionStore store = new SessionStore(getApplicationContext());
                 try {
                     if (reconcileFirst) {
-                        publishSessionSummary(controller, store);
+                        publishSessionSummary(controller, store, requestGeneration);
                         controller.reconcileOnLaunch();
                     }
-                    publishSessionSummary(controller, store);
+                    publishSessionSummary(controller, store, requestGeneration);
                 } finally {
                     store.close();
                 }
             } catch (RuntimeException ignored) {
                 runOnUiThread(() -> {
-                    if (!isFinishing()) {
+                    if (canPublishSessionSummary(requestGeneration)) {
                         applySessionState(true, true, null, null, null, 0f);
                     }
                 });
@@ -437,8 +445,25 @@ public class MainActivity extends Activity {
         }
     }
 
+    /**
+     * UI updates and deadline scheduling are only valid for the resumed, live Activity
+     * and the newest summary request; a background result that outlives either is
+     * dropped instead of touching stale views or re-arming the deadline callback.
+     */
+    private boolean canPublishSessionSummary(long requestGeneration) {
+        return resumed && !destroyed && !isFinishing()
+                && requestGeneration == sessionSummaryGeneration;
+    }
+
+    /** Invalidates in-flight summary results and cancels the pending deadline update. */
+    private void invalidateSessionSummary() {
+        sessionSummaryGeneration++;
+        cancelSessionDeadlineUpdate();
+    }
+
     /** Reads the blocking session once and posts its truthful card state. */
-    private void publishSessionSummary(SessionController controller, SessionStore store) {
+    private void publishSessionSummary(
+            SessionController controller, SessionStore store, long requestGeneration) {
         boolean active = false;
         boolean attention = false;
         SessionUi.DisplayState display = null;
@@ -473,7 +498,7 @@ public class MainActivity extends Activity {
         final float minutes = remainingMinutes;
         final long deadlineMs = remainingMs;
         runOnUiThread(() -> {
-            if (isFinishing()) {
+            if (!canPublishSessionSummary(requestGeneration)) {
                 return;
             }
             if (isActive && displayState == SessionUi.DisplayState.RUNNING) {
