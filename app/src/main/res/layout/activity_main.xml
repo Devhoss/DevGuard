@@ -18,7 +18,7 @@
         android:paddingEnd="@dimen/dg_gutter"
         android:paddingBottom="8dp">
 
-        <!-- DG-01 header: wordmark, theme key, settings key. -->
+        <!-- DG-01 header: mark + wordmark lockup, theme key, settings key. -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="@dimen/dg_header_height"
@@ -33,24 +33,42 @@
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center_vertical"
-                android:orientation="vertical">
+                android:orientation="horizontal">
 
-                <TextView
-                    android:id="@+id/brand_title"
-                    style="@style/DgText.Wordmark"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/app_name" />
+                <ImageView
+                    android:id="@+id/brand_mark"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_brand_mark"
+                    android:tint="@color/brand_signal" />
 
-                <TextView
-                    android:id="@+id/brand_subtitle"
-                    style="@style/DgText.Subtitle"
-                    android:layout_width="wrap_content"
+                <LinearLayout
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="1dp"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:text="@string/dg_profile_select" />
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/brand_title"
+                        style="@style/DgText.Wordmark"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="@string/app_name" />
+
+                    <TextView
+                        android:id="@+id/brand_subtitle"
+                        style="@style/DgText.Subtitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="1dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="@string/dg_profile_select" />
+                </LinearLayout>
             </LinearLayout>
 
             <ImageButton

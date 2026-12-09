@@ -66,17 +66,34 @@ public class SettingsTileService extends TileService {
             return;
         }
         boolean dev = DevSettings.currentMode(this) == DevSettings.Mode.DEVELOPMENT;
-        tile.setState(dev ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
+        tile.setState(stateFor(dev));
         tile.setLabel(getString(R.string.tile_label));
-        tile.setIcon(Icon.createWithResource(this,
-                dev ? R.drawable.ic_qs_dev : R.drawable.ic_qs_safe));
+        tile.setIcon(Icon.createWithResource(this, iconFor(dev)));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            tile.setSubtitle(getString(dev ? R.string.tile_sub_dev : R.string.tile_sub_safe));
+            tile.setSubtitle(getString(subtitleFor(dev)));
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            tile.setStateDescription(getString(dev ? R.string.tile_state_dev : R.string.tile_state_safe));
+            tile.setStateDescription(getString(stateDescriptionFor(dev)));
         }
         tile.updateTile();
+    }
+
+    /** Active tile while Development Mode is on, inactive while Safe Mode is on. */
+    static int stateFor(boolean dev) {
+        return dev ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE;
+    }
+
+    /** Knob-right glyph for Development Mode, knob-left glyph for Safe Mode. */
+    static int iconFor(boolean dev) {
+        return dev ? R.drawable.ic_qs_dev : R.drawable.ic_qs_safe;
+    }
+
+    static int subtitleFor(boolean dev) {
+        return dev ? R.string.tile_sub_dev : R.string.tile_sub_safe;
+    }
+
+    static int stateDescriptionFor(boolean dev) {
+        return dev ? R.string.tile_state_dev : R.string.tile_state_safe;
     }
 
     private void openApp() {

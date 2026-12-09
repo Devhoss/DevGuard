@@ -4,7 +4,7 @@
     <item>
         <shape android:shape="rectangle">
             <corners android:radius="13dp" />
-            <solid android:color="@color/toggle_off" />
+            <solid android:color="@color/widget_brand_track_off" />
             <size android:width="44dp" android:height="26dp" />
         </shape>
     </item>

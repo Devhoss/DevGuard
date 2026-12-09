@@ -9,6 +9,14 @@
     android:paddingStart="12dp"
     android:paddingEnd="10dp">
 
+    <ImageView
+        android:layout_width="14dp"
+        android:layout_height="14dp"
+        android:layout_marginEnd="6dp"
+        android:contentDescription="@null"
+        android:src="@drawable/ic_brand_mark"
+        android:tint="@color/brand_signal" />
+
     <TextView
         android:id="@+id/w_pill_brand"
         android:layout_width="0dp"
@@ -17,7 +25,7 @@
         android:ellipsize="end"
         android:maxLines="1"
         android:text="@string/app_name"
-        android:textColor="@color/widget_text"
+        android:textColor="@color/widget_brand_text"
         android:textSize="14sp"
         android:textStyle="bold" />
 

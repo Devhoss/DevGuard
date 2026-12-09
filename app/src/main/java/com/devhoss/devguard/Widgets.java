@@ -108,8 +108,8 @@ public final class Widgets {
         final int offTrack;
 
         Palette(Context context, boolean clear, boolean rim) {
-            textColor = context.getColor(clear ? R.color.clear_text : R.color.widget_text);
-            dimColor = context.getColor(clear ? R.color.clear_text_dim : R.color.widget_dim);
+            textColor = context.getColor(clear ? R.color.clear_text : R.color.widget_brand_text);
+            dimColor = context.getColor(clear ? R.color.clear_text_dim : R.color.widget_brand_dim);
             offPillBackground = clear ? R.drawable.bg_widget_pill_clear : R.drawable.bg_widget_pill_off;
             offPillText = dimColor;
             offDot = clear ? R.drawable.dot_clear_off : R.drawable.dot_off;
@@ -138,7 +138,8 @@ public final class Widgets {
         RemoteViews views = new RemoteViews(context.getPackageName(), layout);
         final Palette palette = new Palette(context, WidgetSurface.isClear(context),
                 WidgetSurface.hasSpecularRim(context));
-        final int navy = context.getColor(R.color.navy);
+        final int signalInk = context.getColor(R.color.widget_brand_signal_ink);
+        final int actionInk = context.getColor(R.color.widget_brand_action_ink);
 
         boolean hasPermission = DevSettings.hasPermission(context);
         boolean dev = DevSettings.isDevOptionsEnabled(context);
@@ -185,11 +186,13 @@ public final class Widgets {
                 dev ? R.string.mode_dev_short : R.string.mode_safe_short));
         views.setInt(R.id.w_mode_chip, "setBackgroundResource",
                 dev ? R.drawable.bg_widget_pill_on : palette.offPillBackground);
-        views.setTextColor(R.id.w_mode_chip, dev ? navy : palette.offPillText);
+        views.setTextColor(R.id.w_mode_chip, dev ? signalInk : palette.offPillText);
 
         views.setTextViewText(R.id.w_mode_action, context.getString(
                 dev ? R.string.action_safe : R.string.action_restore));
-        views.setTextColor(R.id.w_mode_action, navy);
+        views.setInt(R.id.w_mode_action, "setBackgroundResource",
+                dev ? R.drawable.bg_widget_button_dark : R.drawable.bg_widget_button_primary);
+        views.setTextColor(R.id.w_mode_action, dev ? actionInk : signalInk);
         views.setOnClickPendingIntent(R.id.w_mode_action,
                 broadcast(context, ACTION_MODE, REQ_MODE));
 
@@ -239,7 +242,7 @@ public final class Widgets {
         views.setInt(valueId, "setBackgroundResource",
                 enabled ? R.drawable.bg_widget_pill_on : palette.offPillBackground);
         views.setTextColor(valueId,
-                enabled ? context.getColor(R.color.navy) : palette.offPillText);
+                enabled ? context.getColor(R.color.widget_brand_signal_ink) : palette.offPillText);
         views.setContentDescription(rowId, context.getString(R.string.widget_row_content,
                 label, context.getString(enabled ? R.string.state_on : R.string.state_off)));
         if (action != null) {

@@ -27,7 +27,7 @@
             android:layout_marginStart="6dp"
             android:layout_weight="1"
             android:text="@string/app_name"
-            android:textColor="@color/widget_text"
+            android:textColor="@color/widget_brand_text"
             android:textSize="15sp"
             android:textStyle="bold" />
 
@@ -41,7 +41,7 @@
             android:paddingEnd="10dp"
             android:paddingBottom="3dp"
             android:text="@string/mode_safe_short"
-            android:textColor="@color/widget_dim"
+            android:textColor="@color/widget_brand_dim"
             android:textSize="11sp"
             android:textStyle="bold" />
     </LinearLayout>
@@ -52,7 +52,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="7dp"
         android:text="@string/tile_state_safe"
-        android:textColor="@color/widget_dim"
+        android:textColor="@color/widget_brand_dim"
         android:textSize="12sp" />
 
     <TextView
@@ -63,7 +63,7 @@
         android:background="@drawable/bg_widget_button_primary"
         android:gravity="center"
         android:text="@string/action_safe"
-        android:textColor="@color/navy"
+        android:textColor="@color/widget_brand_signal_ink"
         android:textSize="13sp"
         android:textStyle="bold" />
 </LinearLayout>

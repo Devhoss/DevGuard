@@ -85,7 +85,7 @@ public final class SessionNotifications {
                 app, session.id.hashCode(), open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification notification = new Notification.Builder(app, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_qs_dev)
+                .setSmallIcon(R.drawable.ic_brand_mark)
                 .setContentTitle(app.getString(titleRes))
                 .setContentText(app.getString(bodyRes, session.profileName))
                 .setContentIntent(contentIntent)

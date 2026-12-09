@@ -14,6 +14,15 @@
     android:paddingEnd="4dp"
     android:paddingBottom="6dp">
 
+    <ImageView
+        android:layout_width="14dp"
+        android:layout_height="14dp"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginBottom="6dp"
+        android:contentDescription="@null"
+        android:src="@drawable/ic_brand_mark"
+        android:tint="@color/brand_signal" />
+
     <!-- Rotated in place: the label's measured width becomes its height on screen, so the
          block is exactly as tall as the label is long and nothing is clipped. -->
     <FrameLayout
@@ -31,7 +40,7 @@
             android:maxLines="1"
             android:rotation="-90"
             android:text="@string/app_name"
-            android:textColor="@color/widget_text"
+            android:textColor="@color/widget_brand_text"
             android:textSize="13sp"
             android:textStyle="bold" />
     </FrameLayout>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Widget content palette, dark. The card surface, rim and sheen stay in values-night/colors.xml. -->
+    <color name="widget_brand_text">#ECE9E1</color>
+    <color name="widget_brand_dim">#9A978C</color>
+    <color name="widget_brand_chip">#2B2E33</color>
+    <color name="widget_brand_track_off">#121417</color>
+    <color name="widget_brand_dot_off">#3A3D43</color>
+    <color name="widget_brand_signal">#FF5A1F</color>
+    <color name="widget_brand_signal_ink">#1A0A04</color>
+    <color name="widget_brand_action_bg">#ECE9E1</color>
+    <color name="widget_brand_action_ink">#15171A</color>
+</resources>
