@@ -1,284 +1,524 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/settings_scroll"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:paddingStart="@dimen/space_xl"
-    android:paddingTop="@dimen/space_xl"
-    android:paddingEnd="@dimen/space_xl"
-    android:paddingBottom="@dimen/space_m">
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="@string/settings_title"
-        android:textColor="@color/text_primary"
-        android:textSize="21sp"
-        android:textStyle="bold" />
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/space_l"
-        android:letterSpacing="0.12"
-        android:text="@string/settings_appearance"
-        android:textAllCaps="true"
-        android:textColor="@color/text_tertiary"
-        android:textSize="10sp"
-        android:textStyle="bold" />
-
-    <RadioGroup
-        android:id="@+id/theme_group"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/space_xs"
-        android:orientation="vertical">
-
-        <RadioButton
-            android:id="@+id/theme_system"
-            android:layout_width="match_parent"
-            android:layout_height="44dp"
-            android:buttonTint="@color/accent_ink"
-            android:text="@string/theme_system"
-            android:textColor="@color/text_primary"
-            android:textSize="15sp" />
-
-        <RadioButton
-            android:id="@+id/theme_light"
-            android:layout_width="match_parent"
-            android:layout_height="44dp"
-            android:buttonTint="@color/accent_ink"
-            android:text="@string/theme_light"
-            android:textColor="@color/text_primary"
-            android:textSize="15sp" />
-
-        <RadioButton
-            android:id="@+id/theme_dark"
-            android:layout_width="match_parent"
-            android:layout_height="44dp"
-            android:buttonTint="@color/accent_ink"
-            android:text="@string/theme_dark"
-            android:textColor="@color/text_primary"
-            android:textSize="15sp" />
-    </RadioGroup>
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/space_l"
-        android:letterSpacing="0.12"
-        android:text="@string/settings_widget_surface"
-        android:textAllCaps="true"
-        android:textColor="@color/text_tertiary"
-        android:textSize="10sp"
-        android:textStyle="bold" />
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="1dp"
-        android:text="@string/settings_widget_surface_state"
-        android:textAppearance="@style/Text.CardDetail" />
-
-    <RadioGroup
-        android:id="@+id/widget_surface_group"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/space_xs"
-        android:orientation="vertical">
-
-        <RadioButton
-            android:id="@+id/widget_surface_default"
-            android:layout_width="match_parent"
-            android:layout_height="44dp"
-            android:buttonTint="@color/accent_ink"
-            android:text="@string/widget_surface_default"
-            android:textColor="@color/text_primary"
-            android:textSize="15sp" />
-
-        <RadioButton
-            android:id="@+id/widget_surface_clear"
-            android:layout_width="match_parent"
-            android:layout_height="44dp"
-            android:buttonTint="@color/accent_ink"
-            android:text="@string/widget_surface_clear"
-            android:textColor="@color/text_primary"
-            android:textSize="15sp" />
-    </RadioGroup>
+    android:scrollbars="none">
 
     <LinearLayout
+        android:id="@+id/settings_panel"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/space_s"
+        android:orientation="vertical"
+        android:paddingStart="20dp"
+        android:paddingTop="24dp"
+        android:paddingEnd="20dp"
+        android:paddingBottom="14dp">
+
+    <!-- DG-01 header: mark + wordmark lockup, theme key. -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
         android:gravity="center_vertical"
-        android:minHeight="52dp"
         android:orientation="horizontal">
 
         <LinearLayout
             android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <!-- The mark shares the wordmark's line; the subtitle sits under it. -->
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:id="@+id/settings_brand_mark"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_brand_mark"
+                        android:tint="@color/brand_signal" />
+
+                    <TextView
+                        android:id="@+id/settings_brand_title"
+                        style="@style/DgText.Wordmark"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="@string/app_name" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/settings_brand_subtitle"
+                    style="@style/DgText.Subtitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="28dp"
+                    android:layout_marginTop="1dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/dg_brand_subtitle" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/btn_settings_theme"
+            android:layout_width="@dimen/dg_icon_button"
+            android:layout_height="@dimen/dg_icon_button"
+            android:contentDescription="@string/dg_theme_toggle"
+            android:padding="14dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_dg_moon" />
+    </LinearLayout>
+
+    <!-- Back + title + version. -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_marginTop="4dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageButton
+            android:id="@+id/btn_settings_back"
+            android:layout_width="@dimen/dg_icon_button"
+            android:layout_height="@dimen/dg_icon_button"
+            android:contentDescription="@string/dg_action_back"
+            android:padding="14dp"
+            android:rotation="180"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_chevron" />
+
+        <LinearLayout
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
             <TextView
+                android:id="@+id/settings_title"
+                style="@style/DgText.Label"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@string/settings_specular_rim"
-                android:textColor="@color/text_primary"
-                android:textSize="15sp" />
+                android:text="@string/settings_title"
+                android:textSize="13sp" />
 
             <TextView
-                android:layout_width="wrap_content"
+                android:id="@+id/settings_version"
+                style="@style/DgText.Subtitle"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="@string/settings_specular_rim_desc"
-                android:textAppearance="@style/Text.CardDetail" />
+                android:layout_marginTop="1dp" />
         </LinearLayout>
-
-        <Switch
-            android:id="@+id/sw_specular"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="@dimen/space_m"
-            android:background="@null"
-            android:showText="false"
-            android:splitTrack="false"
-            android:switchMinWidth="56dp"
-            android:thumb="@drawable/switch_thumb"
-            android:track="@drawable/switch_track" />
     </LinearLayout>
 
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:layout_marginTop="@dimen/space_s"
-        android:background="@color/divider" />
-
+    <!-- Appearance. -->
     <LinearLayout
-        android:id="@+id/action_adb"
+        android:id="@+id/settings_appearance_panel"
         android:layout_width="match_parent"
-        android:layout_height="56dp"
-        android:background="?android:attr/selectableItemBackground"
-        android:clickable="true"
-        android:focusable="true"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/dg_gap"
+        android:orientation="vertical"
+        android:paddingStart="14dp"
+        android:paddingTop="18dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="14dp">
 
         <TextView
-            android:layout_width="0dp"
+            android:id="@+id/settings_appearance_label"
+            style="@style/DgText.Label"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="@string/settings_adb"
-            android:textAppearance="@style/Text.CardHeading" />
+            android:text="@string/settings_appearance" />
 
-        <ImageView
-            android:layout_width="20dp"
-            android:layout_height="20dp"
-            android:contentDescription="@null"
-            android:src="@drawable/ic_chevron"
-            android:tint="@color/text_tertiary" />
+        <RadioGroup
+            android:id="@+id/theme_group"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal"
+            android:padding="4dp">
+
+            <RadioButton
+                android:id="@+id/theme_system"
+                style="@style/DgText.Label"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:button="@null"
+                android:contentDescription="@string/theme_system"
+                android:gravity="center"
+                android:text="@string/theme_system_short" />
+
+            <RadioButton
+                android:id="@+id/theme_light"
+                style="@style/DgText.Label"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:button="@null"
+                android:contentDescription="@string/theme_light"
+                android:gravity="center"
+                android:text="@string/theme_light" />
+
+            <RadioButton
+                android:id="@+id/theme_dark"
+                style="@style/DgText.Label"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:button="@null"
+                android:contentDescription="@string/theme_dark"
+                android:gravity="center"
+                android:text="@string/theme_dark" />
+        </RadioGroup>
     </LinearLayout>
 
+    <!-- Widget surface. -->
     <LinearLayout
-        android:id="@+id/action_tile"
+        android:id="@+id/settings_widget_panel"
         android:layout_width="match_parent"
-        android:layout_height="56dp"
-        android:background="?android:attr/selectableItemBackground"
-        android:clickable="true"
-        android:focusable="true"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/dg_gap"
+        android:orientation="vertical"
+        android:paddingStart="14dp"
+        android:paddingTop="18dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="4dp">
+
+        <TextView
+            android:id="@+id/settings_widget_label"
+            style="@style/DgText.Label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/settings_widget_surface" />
+
+        <RadioGroup
+            android:id="@+id/widget_surface_group"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal"
+            android:padding="4dp">
+
+            <RadioButton
+                android:id="@+id/widget_surface_default"
+                style="@style/DgText.Label"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:button="@null"
+                android:gravity="center"
+                android:text="@string/widget_surface_default" />
+
+            <RadioButton
+                android:id="@+id/widget_surface_clear"
+                style="@style/DgText.Label"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:button="@null"
+                android:gravity="center"
+                android:text="@string/widget_surface_clear" />
+        </RadioGroup>
+
+        <View
+            android:id="@+id/settings_widget_divider"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="12dp" />
 
         <LinearLayout
-            android:layout_width="0dp"
+            android:id="@+id/settings_rim_row"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="vertical">
+            android:gravity="center_vertical"
+            android:minHeight="56dp"
+            android:orientation="horizontal">
 
-            <TextView
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:text="@string/settings_tile"
-                android:textAppearance="@style/Text.CardHeading" />
+                android:layout_weight="1"
+                android:orientation="vertical">
 
-            <TextView
+                <TextView
+                    android:id="@+id/settings_rim_label"
+                    style="@style/DgText.Label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/settings_specular_rim" />
+
+                <TextView
+                    android:id="@+id/settings_rim_desc"
+                    style="@style/DgText.Hint"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="@string/settings_specular_rim_desc" />
+            </LinearLayout>
+
+            <Switch
+                android:id="@+id/sw_specular"
                 android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_marginStart="12dp"
+                android:background="@null"
+                android:contentDescription="@string/settings_specular_rim"
+                android:showText="false"
+                android:splitTrack="false"
+                android:switchMinWidth="56dp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Actions. -->
+    <LinearLayout
+        android:id="@+id/settings_actions_panel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/dg_gap"
+        android:orientation="vertical"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp">
+
+        <LinearLayout
+            android:id="@+id/settings_sound_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:minHeight="56dp"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:text="@string/settings_tile_state"
-                android:textAppearance="@style/Text.CardDetail" />
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/settings_sound_label"
+                    style="@style/DgText.Label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/settings_knob_sound" />
+
+                <TextView
+                    android:id="@+id/settings_sound_desc"
+                    style="@style/DgText.Hint"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="@string/settings_knob_sound_desc" />
+            </LinearLayout>
+
+            <Switch
+                android:id="@+id/sw_knob_sound"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_marginStart="12dp"
+                android:background="@null"
+                android:contentDescription="@string/settings_knob_sound"
+                android:showText="false"
+                android:splitTrack="false"
+                android:switchMinWidth="56dp" />
         </LinearLayout>
 
-        <ImageView
-            android:layout_width="20dp"
-            android:layout_height="20dp"
-            android:contentDescription="@null"
-            android:src="@drawable/ic_chevron"
-            android:tint="@color/text_tertiary" />
+        <View
+            android:id="@+id/settings_sound_divider"
+            android:layout_width="match_parent"
+            android:layout_height="1dp" />
+
+        <LinearLayout
+            android:id="@+id/action_adb"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:minHeight="56dp"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/DgText.Label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/settings_adb" />
+
+                <TextView
+                    android:id="@+id/settings_adb_state"
+                    style="@style/DgText.Hint"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp" />
+            </LinearLayout>
+
+            <ImageView
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_chevron" />
+        </LinearLayout>
+
+        <View
+            android:id="@+id/settings_actions_divider"
+            android:layout_width="match_parent"
+            android:layout_height="1dp" />
+
+        <LinearLayout
+            android:id="@+id/action_tile"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:minHeight="56dp"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/DgText.Label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/settings_tile" />
+
+                <TextView
+                    android:id="@+id/settings_tile_state"
+                    style="@style/DgText.Hint"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="@string/settings_tile_state" />
+            </LinearLayout>
+
+            <ImageView
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_chevron" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Home-screen widgets. -->
+    <LinearLayout
+        android:id="@+id/settings_widgets_panel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/dg_gap"
+        android:orientation="vertical"
+        android:paddingStart="14dp"
+        android:paddingTop="18dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="4dp">
+
+        <TextView
+            android:id="@+id/settings_widgets_label"
+            style="@style/DgText.Label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/settings_widgets" />
+
+        <LinearLayout
+            android:id="@+id/action_widget_pill"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                style="@style/DgText.Label"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/settings_widget_pill" />
+
+            <TextView
+                style="@style/DgText.Label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/dg_row_add" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/action_widget_compact"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                style="@style/DgText.Label"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/settings_widget_compact" />
+
+            <TextView
+                style="@style/DgText.Label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/dg_row_add" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/action_widget_expanded"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                style="@style/DgText.Label"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/settings_widget_expanded" />
+
+            <TextView
+                style="@style/DgText.Label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/dg_row_add" />
+        </LinearLayout>
     </LinearLayout>
 
     <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/space_s"
-        android:letterSpacing="0.12"
-        android:text="@string/settings_widgets"
-        android:textAllCaps="true"
-        android:textColor="@color/text_tertiary"
-        android:textSize="10sp"
-        android:textStyle="bold" />
-
-    <TextView
-        android:id="@+id/action_widget_pill"
-        android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:background="?android:attr/selectableItemBackground"
-        android:clickable="true"
-        android:focusable="true"
-        android:gravity="center_vertical"
-        android:text="@string/settings_widget_pill"
-        android:textAppearance="@style/Text.CardHeading" />
-
-    <TextView
-        android:id="@+id/action_widget_compact"
-        android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:background="?android:attr/selectableItemBackground"
-        android:clickable="true"
-        android:focusable="true"
-        android:gravity="center_vertical"
-        android:text="@string/settings_widget_compact"
-        android:textAppearance="@style/Text.CardHeading" />
-
-    <TextView
-        android:id="@+id/action_widget_expanded"
-        android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:background="?android:attr/selectableItemBackground"
-        android:clickable="true"
-        android:focusable="true"
-        android:gravity="center_vertical"
-        android:text="@string/settings_widget_expanded"
-        android:textAppearance="@style/Text.CardHeading" />
-
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:layout_marginTop="@dimen/space_s"
-        android:background="@color/divider" />
-
-    <TextView
-        android:id="@+id/settings_version"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/space_m"
-        android:textColor="@color/text_tertiary"
-        android:textSize="11sp" />
-
-    <TextView
+        android:id="@+id/settings_local_note"
+        style="@style/DgText.Hint"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/space_xs"
-        android:lineSpacingExtra="2dp"
-        android:text="@string/settings_local_note"
-        android:textColor="@color/text_tertiary"
-        android:textSize="11sp" />
-</LinearLayout>
+        android:layout_marginTop="14dp"
+        android:gravity="center"
+        android:text="@string/settings_local_note" />
+    </LinearLayout>
+</ScrollView>

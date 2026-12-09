@@ -2,11 +2,29 @@ plugins {
     id 'com.android.application'
 }
 
+// Release signing: ANDROID_* environment variables first (CI), then the ignored
+// keystore.properties file (local development). No credential is ever hardcoded.
 def keystorePropsFile = rootProject.file('keystore.properties')
 def keystoreProps = new Properties()
 if (keystorePropsFile.exists()) {
     keystorePropsFile.withInputStream { keystoreProps.load(it) }
 }
+
+def signingValue = { String envName, String propName ->
+    def fromEnv = System.getenv(envName)
+    if (fromEnv != null && !fromEnv.trim().isEmpty()) {
+        return fromEnv.trim()
+    }
+    return keystoreProps[propName]?.toString()?.trim()
+}
+
+def releaseStorePath = signingValue('ANDROID_KEYSTORE_PATH', 'storeFile')
+def releaseStoreFile = releaseStorePath ? rootProject.file(releaseStorePath) : null
+def releaseStorePassword = signingValue('ANDROID_KEYSTORE_PASSWORD', 'storePassword')
+def releaseKeyAlias = signingValue('ANDROID_KEY_ALIAS', 'keyAlias')
+def releaseKeyPassword = signingValue('ANDROID_KEY_PASSWORD', 'keyPassword')
+def hasReleaseSigning = releaseStoreFile != null && releaseStoreFile.exists() &&
+        releaseStorePassword && releaseKeyAlias && releaseKeyPassword
 
 android {
     namespace 'com.devhoss.devguard'
@@ -16,18 +34,18 @@ android {
         applicationId 'com.devhoss.devguard'
         minSdk 26
         targetSdk 35
-        versionCode 5
-        versionName '1.0.4'
+        versionCode 6
+        versionName '1.1.0'
         resourceConfigurations += ['en']
     }
 
     signingConfigs {
         release {
-            if (keystorePropsFile.exists()) {
-                storeFile rootProject.file(keystoreProps['storeFile'])
-                storePassword keystoreProps['storePassword']
-                keyAlias keystoreProps['keyAlias']
-                keyPassword keystoreProps['keyPassword']
+            if (hasReleaseSigning) {
+                storeFile releaseStoreFile
+                storePassword releaseStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
             }
         }
     }
@@ -37,7 +55,7 @@ android {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            if (keystorePropsFile.exists()) {
+            if (hasReleaseSigning) {
                 signingConfig signingConfigs.release
             }
         }
@@ -64,6 +82,20 @@ android {
         variant.outputs.all { output ->
             outputFileName = "DevGuard-${variant.versionName}.apk"
         }
+    }
+}
+
+// Never let a release build silently produce an unsigned APK. This only fires when a
+// release artifact is actually requested, so debug builds and unit tests stay usable
+// without signing credentials.
+gradle.taskGraph.whenReady { graph ->
+    if ((graph.hasTask(':app:assembleRelease') || graph.hasTask(':app:packageRelease'))
+            && !hasReleaseSigning) {
+        throw new GradleException(
+                'Release signing is not configured. Provide keystore.properties ' +
+                '(storeFile, storePassword, keyAlias, keyPassword) or the ' +
+                'ANDROID_KEYSTORE_PATH, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ' +
+                'ANDROID_KEY_PASSWORD environment variables. See docs/RELEASING.md.')
     }
 }
 

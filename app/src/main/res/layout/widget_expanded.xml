@@ -9,144 +9,133 @@
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="28dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <ImageView
-            android:layout_width="18dp"
-            android:layout_height="18dp"
-            android:contentDescription="@null"
-            android:src="@drawable/ic_tile"
-            android:tint="@color/mint" />
-
         <TextView
             android:id="@+id/w_brand"
+            style="@style/Widget.DgText.Wordmark"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
             android:layout_weight="1"
+            android:maxLines="1"
             android:text="@string/app_name"
-            android:textColor="@color/widget_text"
-            android:textSize="15sp"
-            android:textStyle="bold" />
+            android:textColor="@color/widget_brand_text" />
 
         <TextView
             android:id="@+id/w_mode_chip"
+            style="@style/Widget.DgText.Lcd.Chip"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_widget_pill_off"
-            android:paddingStart="10dp"
-            android:paddingTop="3dp"
-            android:paddingEnd="10dp"
-            android:paddingBottom="3dp"
-            android:text="@string/mode_safe_short"
-            android:textColor="@color/widget_dim"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+            android:layout_height="24dp"
+            android:background="@drawable/bg_widget_lcd_chip"
+            android:gravity="center"
+            android:maxLines="1"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
+            android:text="@string/widget_chip_safe"
+            android:textColor="@color/widget_brand_lcd_ink" />
     </LinearLayout>
 
     <!-- RemoteViews only supports a fixed set of view classes: a 1dp TextView is the divider. -->
     <TextView
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:layout_marginTop="8dp"
         android:background="@color/divider" />
 
     <LinearLayout
         android:id="@+id/w_dev_row"
         android:layout_width="match_parent"
-        android:layout_height="32dp"
+        android:layout_height="36dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
         <ImageView
             android:id="@+id/w_dev_dot"
-            android:layout_width="8dp"
-            android:layout_height="8dp"
+            android:layout_width="9dp"
+            android:layout_height="9dp"
             android:contentDescription="@null"
             android:src="@drawable/dot_off" />
 
         <TextView
             android:id="@+id/w_dev_label"
+            style="@style/Widget.DgText.Label"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="10dp"
             android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
             android:text="@string/widget_dev_options"
-            android:textColor="@color/widget_text"
-            android:textSize="13sp" />
+            android:textColor="@color/widget_brand_text" />
 
         <TextView
             android:id="@+id/w_dev_value"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_widget_pill_off"
-            android:paddingStart="12dp"
-            android:paddingTop="4dp"
-            android:paddingEnd="12dp"
-            android:paddingBottom="4dp"
-            android:text="@string/state_off"
-            android:textColor="@color/widget_dim"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+            android:layout_width="44dp"
+            android:layout_height="24dp"
+            android:background="@drawable/widget_pill_switch_off" />
     </LinearLayout>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/divider" />
 
     <LinearLayout
         android:id="@+id/w_usb_row"
         android:layout_width="match_parent"
-        android:layout_height="32dp"
+        android:layout_height="36dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
         <ImageView
             android:id="@+id/w_usb_dot"
-            android:layout_width="8dp"
-            android:layout_height="8dp"
+            android:layout_width="9dp"
+            android:layout_height="9dp"
             android:contentDescription="@null"
             android:src="@drawable/dot_off" />
 
         <TextView
             android:id="@+id/w_usb_label"
+            style="@style/Widget.DgText.Label"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="10dp"
             android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
             android:text="@string/widget_usb"
-            android:textColor="@color/widget_text"
-            android:textSize="13sp" />
+            android:textColor="@color/widget_brand_text" />
 
         <TextView
             android:id="@+id/w_usb_value"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_widget_pill_off"
-            android:paddingStart="12dp"
-            android:paddingTop="4dp"
-            android:paddingEnd="12dp"
-            android:paddingBottom="4dp"
-            android:text="@string/state_off"
-            android:textColor="@color/widget_dim"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+            android:layout_width="44dp"
+            android:layout_height="24dp"
+            android:background="@drawable/widget_pill_switch_off" />
     </LinearLayout>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/divider" />
 
     <LinearLayout
         android:id="@+id/w_wifi_row"
         android:layout_width="match_parent"
-        android:layout_height="32dp"
+        android:layout_height="36dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
         <ImageView
             android:id="@+id/w_wifi_dot"
-            android:layout_width="8dp"
-            android:layout_height="8dp"
+            android:layout_width="9dp"
+            android:layout_height="9dp"
             android:contentDescription="@null"
             android:src="@drawable/dot_off" />
 
         <TextView
             android:id="@+id/w_wifi_label"
+            style="@style/Widget.DgText.Label"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="10dp"
@@ -154,33 +143,29 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="@string/widget_wifi_short"
-            android:textColor="@color/widget_text"
-            android:textSize="13sp" />
+            android:textColor="@color/widget_brand_text" />
 
         <TextView
             android:id="@+id/w_wifi_value"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_widget_pill_off"
-            android:paddingStart="12dp"
-            android:paddingTop="4dp"
-            android:paddingEnd="12dp"
-            android:paddingBottom="4dp"
-            android:text="@string/state_off"
-            android:textColor="@color/widget_dim"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+            android:layout_width="44dp"
+            android:layout_height="24dp"
+            android:background="@drawable/widget_pill_switch_off" />
     </LinearLayout>
 
     <TextView
-        android:id="@+id/w_mode_action"
         android:layout_width="match_parent"
-        android:layout_height="38dp"
-        android:layout_marginTop="6dp"
+        android:layout_height="1dp"
+        android:background="@color/divider" />
+
+    <TextView
+        android:id="@+id/w_mode_action"
+        style="@style/Widget.DgText.HardButton"
+        android:layout_width="match_parent"
+        android:layout_height="46dp"
+        android:layout_marginTop="4dp"
         android:background="@drawable/bg_widget_button_primary"
         android:gravity="center"
+        android:paddingBottom="4dp"
         android:text="@string/action_safe"
-        android:textColor="@color/navy"
-        android:textSize="13sp"
-        android:textStyle="bold" />
+        android:textColor="@color/widget_brand_signal_ink" />
 </LinearLayout>

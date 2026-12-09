@@ -24,7 +24,7 @@ Everything happens on the device through `Settings.Global` and the one-time
 - Package: `com.devhoss.devguard`
 - Min SDK 26 (Android 8.0), target/compile SDK 35
 - Native Views + XML, `TileService`, three `AppWidgetProvider`s
-- Version 1.0.4 · Release APK: ~70 KB
+- Version 1.1.0 (release candidate) · Release APK: ~270 KB
 
 ---
 
@@ -51,15 +51,20 @@ Everything happens on the device through `Settings.Global` and the one-time
 - **Dashboard** with live state, three rows and switches, snapshot card and setup card.
 - **Quick Settings tile** that switches modes without opening the app, with lock-screen unlock
   handling and correct active/inactive state.
-- **Pill widget** (2×1): brand and a miniature switch, nothing else — tap the pill anywhere to
-  switch between Safe and Development Mode. It follows the cell it is given: rotated to landscape,
-  some launchers hand it a tall single column, and the pill turns upright — the label runs down the
-  card and the switch sits at its bottom edge.
-- **Compact widget** (2×2): brand, mode chip, status line, one-tap mode action.
-- **Expanded widget** (4×3): all three settings with individual controls plus the mode action.
+- **Pill widget** (2×1): the DEVGUARD wordmark and a miniature switch — tap the pill anywhere to
+  switch between Safe and Development Mode. It follows the cell it is given: in tall cells the pill
+  turns upright (LED at the top, label running down the card, switch at the bottom edge), with a
+  shorter variant for the smallest rotated cells.
+- **Compact widget** (2×2): brand header with status LEDs, an LCD mode readout and the one-tap
+  mode action. A tall composition keeps the header at the top, the LCD centred and the action key
+  at the bottom when the launcher gives it a narrow, tall cell.
+- **Expanded widget** (4×3): brand header with an LCD mode chip, all three settings with individual
+  switches plus the mode action. Its tall composition gives every row a 48dp touch target.
 - **Widget surface** — *Default* (solid card) or *Clear* (transparent glass, no fill, so the
   wallpaper shows through), each with an optional **Specular highlight rim**: a brighter edge
   plus a thin top-edge reflection. Pill, compact and expanded widgets follow the choice instantly.
+- Widgets select their layout from the exact cell sizes the launcher reports (Android 12+
+  `OPTION_APPWIDGET_SIZES`), falling back to the reported min/max bounds on older hosts.
 
 All surfaces read the same `DevSettings` controller and are refreshed through `RefreshCenter`
 after every write, so the dashboard, tile and widgets always mirror the real system state.
@@ -74,21 +79,20 @@ Requirements: JDK 17+ (JDK 21 works), Android SDK Platform 35 and Build-Tools 35
 ```bash
 cd devguard
 
-# Debug APK  -> app/build/outputs/apk/debug/DevGuard-1.0.4.apk
+# Debug APK  -> app/build/outputs/apk/debug/DevGuard-1.1.0.apk
 ./gradlew assembleDebug
 
-# Release APK -> app/build/outputs/apk/release/DevGuard-1.0.4.apk
+# Release APK -> app/build/outputs/apk/release/DevGuard-1.1.0.apk
 ./gradlew assembleRelease
 ```
 
-Prebuilt APKs are also copied to `dist/`:
-
-- `dist/DevGuard-1.0.4-debug.apk`
-- `dist/DevGuard-1.0.4-release.apk` (signed with the project keystore, certificate `CN=DevGuard, O=DevHoss, C=US`)
+`dist/` keeps the historical APKs of earlier releases. The current candidate is built from
+source or downloaded from GitHub Releases.
 
 `local.properties` points at `X:/Android/Sdk` on this machine; change `sdk.dir` if your SDK
-lives elsewhere. The release build reads `keystore.properties` + `devguard-release.jks`
-(both are local development material — generate your own keystore before distributing).
+lives elsewhere. Release signing reads `keystore.properties` + `devguard-release.jks` locally,
+or the `ANDROID_KEYSTORE_PATH` / `ANDROID_KEYSTORE_PASSWORD` / `ANDROID_KEY_ALIAS` /
+`ANDROID_KEY_PASSWORD` environment variables in CI. See [`docs/RELEASING.md`](docs/RELEASING.md).
 
 ---
 
@@ -98,10 +102,11 @@ lives elsewhere. The release build reads `keystore.properties` + `devguard-relea
 [GitHub Releases](https://github.com/Devhoss/DevGuard/releases) page directly to your phone,
 open it, and install. No computer or ADB is needed for the install itself.
 
-**ADB method** (alternative, from a computer):
+**ADB method** (alternative, from a computer, for a locally built APK):
 
 ```bash
-adb install -r dist/DevGuard-1.0.4-release.apk
+# from the repository root, after ./gradlew :app:assembleRelease
+adb install -r app/build/outputs/apk/release/DevGuard-1.1.0.apk
 adb shell pm grant com.devhoss.devguard android.permission.WRITE_SECURE_SETTINGS
 ```
 
@@ -146,19 +151,26 @@ app/src/main/java/com/devhoss/devguard/
                               OperationResult, SettingGateway
   profiles/                   Profile + SQLite ProfileStore, starter templates,
                               ProfilesActivity, ProfileEditorActivity
+  sessions/                   Timed-session model, store, controller, AlarmManager scheduler,
+                              recovery receivers, notifications and session UI
+  ui/                         DG-01 drawing system: DgTheme tokens, DgUi surfaces,
+                              PanelDrawable, LcdDrawable, DialView, RockerSwitchView,
+                              HardButton and Motion
 app/src/debug/java/.../DebugProbeReceiver.java
                               Debug-only test hook (never in release): schedules a restore so
                               ADB comes back after on-device Safe Mode tests
 ```
 
 Layouts: `activity_main`, `activity_setup`, `dialog_settings`, `dialog_snapshot`,
-`widget_pill`, `widget_compact`, `widget_expanded`, `activity_profiles`, `row_profile`,
-`activity_profile_editor`.
+`activity_profiles`, `row_profile`, `activity_profile_editor`, `activity_session`, and the
+widget families `widget_pill` (+ `widget_pill_tall`, `widget_pill_tall_short`),
+`widget_compact` (+ `widget_compact_tall`) and `widget_expanded` (+ `widget_expanded_tall`).
 
-Colours and typography live in `values/` + `values-night/` (Midnight Navy `#101D2D`,
-Mint `#75DDB5`, Dark Surface `#202A36`, Light Surface `#F1F4F6`). The launcher icon is an
-original adaptive vector (mint toggle with an X motif on a navy gradient) with a monochrome
-layer for themed icons.
+The DG-01 interface is drawn at runtime from `DgTheme` tokens: warm charcoal and panel cream
+in light, near-black graphite in dark, signal orange for active controls, and an olive LCD
+with dark green ink. Space Mono and VT323 are bundled as fonts; there is no AndroidX or
+Material dependency. The launcher icon is the adaptive DevGuard toggle mark (charcoal field,
+cream track, orange knob) with a monochrome layer for themed icons.
 
 ---
 
@@ -168,8 +180,15 @@ layer for themed icons.
   network requests of any kind. The app declares `ACCESS_NETWORK_STATE` for one read-only
   question — "is a Wi-Fi transport connected?" — because Wireless Debugging needs one.
 - No installed-app lists, no accessibility service, no background service.
-- The only persisted data is the snapshot (three booleans + timestamp + version), the theme
-  preference and the widget surface choice, in the app's private storage. Backups are disabled.
+- App-persisted user data is stored locally in app-private storage. SharedPreferences holds
+  the saved snapshot (three booleans + timestamp + version) and app preferences (theme,
+  widget surface choice). A local SQLite database (`devguard.db`) stores user profiles
+  (names, descriptions and setting configurations) and timed-session records, including
+  session metadata and status, the requested configuration, recovery/applied configuration
+  payloads, result/error details, write journals, reconciliation records and resolutions.
+  After a session reaches `COMPLETED` or `DISCARDED` with no unresolved journal entries, the
+  recovery and applied configuration payloads are cleared; the requested configuration and
+  journal/provenance records remain in the session record. Android backup is disabled.
 - DevGuard only controls your own developer settings. It does not hide debugging state from
   other apps and makes no promise that a particular banking app will accept the device.
 
@@ -184,10 +203,11 @@ test-only dependencies, nothing extra ships in the APK):
 ./gradlew :app:testDebugUnitTest
 ```
 
-273 tests cover the typed config model, the application engine, profile storage and
-pipeline, the persistent timed-session engine (store, controller, AlarmManager
-scheduler and recovery receivers), session UI, notifications and conflict resolution,
-and the legacy Safe Mode/snapshot contracts. See
+449 tests across 43 suites cover the typed config model, the application engine,
+profile storage and pipeline, the persistent timed-session engine (store, controller,
+AlarmManager scheduler and recovery receivers), session UI, notifications and conflict
+resolution, the DG-01 setup screen, widget layout/size selection, and the legacy Safe
+Mode/snapshot contracts. See
 [`docs/TESTING.md`](docs/TESTING.md) for the Foundation & Profiles stack results, the
 real-device checks performed, and the full legacy regression checklist still to run on
 hardware (tile, widgets, state-changing profile applies).
@@ -221,13 +241,21 @@ what was *not* covered and how the debug harness works, is in
   Wi-Fi drops, so a restore with Wi-Fi off is reported as partial instead of pretending the
   wireless link is back.
 - Wi-Fi detection enumerates every network, so a connected VPN does not look like "no Wi-Fi".
-- No automatic "restore after N minutes" scheduling, no app rules, no Tasker/Shizuku/remote
-  control — deliberately out of scope for V1.
+- No app rules, no Tasker/Shizuku integration, no remote control — deliberately out of scope.
+- Timed sessions restore through an AlarmManager alarm: exact when the scheduling mode and
+  permission allow it, with an inexact alarm as the guaranteed fallback. Android may delay an
+  inexact alarm; the restore then happens when it fires and the session screen reports the delay.
 - Widgets refresh on actions and whenever the app refreshes; there is no polling.
 
 ---
 
 ## Changelog
+
+### 1.1.0 (release candidate) — DG-01 redesign, profiles, sessions, widgets
+
+The redesigned interface, profile management and editor, timed sessions with restoration,
+responsive widgets with Default/Clear surfaces and the Specular Highlight Rim, and the
+redesigned ADB onboarding screen. Full notes: [`docs/releases/v1.1.0.md`](docs/releases/v1.1.0.md).
 
 ### 1.0.4 — Clear-surface toggle takes the specular rim
 

@@ -15,11 +15,8 @@
     </item>
     <item
         android:bottom="3dp"
+        android:drawable="@drawable/widget_thumb"
         android:left="3dp"
         android:right="21dp"
-        android:top="3dp">
-        <shape android:shape="oval">
-            <solid android:color="#FFFFFF" />
-        </shape>
-    </item>
+        android:top="3dp" />
 </layer-list>

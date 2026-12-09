@@ -3,5 +3,5 @@
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
     <corners android:radius="13dp" />
-    <solid android:color="@color/toggle_off" />
+    <solid android:color="@color/widget_brand_track_off" />
 </shape>

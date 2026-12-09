@@ -1,14 +1,23 @@
 package com.devhoss.devguard;
 
+import android.annotation.TargetApi;
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
+import android.os.Build;
 import android.os.Bundle;
+import android.util.SizeF;
+import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 /** Builds widget content from the real system settings and keeps both sizes in sync. */
 public final class Widgets {
@@ -20,9 +29,10 @@ public final class Widgets {
 
     private static final int REQ_MODE = 100;
     private static final int REQ_OPEN = 101;
-    private static final int REQ_DEV = 102;
-    private static final int REQ_USB = 103;
-    private static final int REQ_WIFI = 104;
+    // Package-private so the widget tests can prove each control owns a distinct request.
+    static final int REQ_DEV = 102;
+    static final int REQ_USB = 103;
+    static final int REQ_WIFI = 104;
 
     private Widgets() {
     }
@@ -49,44 +59,100 @@ public final class Widgets {
             return;
         }
         for (int id : ids) {
-            int[] cell;
+            Bundle options = null;
             try {
-                cell = cellSize(context, manager.getAppWidgetOptions(id));
-            } catch (RuntimeException e) {
-                cell = new int[]{0, 0};
+                options = manager.getAppWidgetOptions(id);
+            } catch (RuntimeException ignored) {
+                // Fall through to the legacy unknown-size path.
             }
-            manager.updateAppWidget(id, build(context, layout, cell[0], cell[1]));
+            updateWidget(context, manager, id, layout, options);
         }
     }
 
     /**
-     * Current cell size in dp, as handed to this widget by the launcher. Options carry the
-     * portrait size as the minimum and the landscape size as the maximum; a few launchers
-     * report only the current size. Returns {0, 0} when no size is known.
+     * Pushes one widget instance. On Android 12+ a launcher can hand us the exact sizes it
+     * will use; we then ship one RemoteViews per size and let it pick. Otherwise the bounds
+     * are only estimates, so the legacy heuristic decides.
      */
-    private static int[] cellSize(Context context, Bundle options) {
+    static void updateWidget(Context context, AppWidgetManager manager, int id,
+                             int layout, Bundle options) {
+        List<SizeF> sizes = exactSizes(options);
+        if (sizes != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            manager.updateAppWidget(id, buildSized(context, layout, sizes));
+            return;
+        }
+        int[] cell = legacyCellSize(context, options);
+        manager.updateAppWidget(id, build(context, layout, cell[0], cell[1]));
+    }
+
+    /**
+     * Exact sizes supplied through OPTION_APPWIDGET_SIZES (Android 12+). Returns null when
+     * the platform or launcher does not provide a usable list.
+     */
+    @SuppressWarnings("deprecation")
+    static List<SizeF> exactSizes(Bundle options) {
+        if (options == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            return null;
+        }
+        ArrayList<SizeF> sizes = options.getParcelableArrayList(
+                AppWidgetManager.OPTION_APPWIDGET_SIZES);
+        if (sizes == null || sizes.isEmpty()) {
+            return null;
+        }
+        List<SizeF> usable = new ArrayList<>();
+        for (SizeF size : sizes) {
+            if (size != null && size.getWidth() > 0 && size.getHeight() > 0) {
+                usable.add(size);
+            }
+        }
+        return usable.isEmpty() ? null : usable;
+    }
+
+    /** One RemoteViews per exact size; the launcher chooses the closest supplied entry. */
+    @TargetApi(Build.VERSION_CODES.S)
+    static RemoteViews buildSized(Context context, int layout, List<SizeF> sizes) {
+        return new RemoteViews(sizedVariants(context, layout, sizes));
+    }
+
+    @TargetApi(Build.VERSION_CODES.S)
+    static Map<SizeF, RemoteViews> sizedVariants(Context context, int layout,
+                                                 List<SizeF> sizes) {
+        Map<SizeF, RemoteViews> variants = new LinkedHashMap<>();
+        for (SizeF size : sizes) {
+            variants.put(size, build(context, layout,
+                    Math.round(size.getWidth()), Math.round(size.getHeight())));
+        }
+        return variants;
+    }
+
+    /**
+     * Best-effort size for hosts without OPTION_APPWIDGET_SIZES (below Android 12, or a
+     * launcher that omits it). The min/max options are lower and upper bounds on the
+     * current dimensions, not a guaranteed portrait/landscape pair; the current
+     * orientation only decides which bound to prefer.
+     */
+    static int[] legacyCellSize(Context context, Bundle options) {
         if (options == null) {
             return new int[]{0, 0};
         }
         boolean landscape = context.getResources().getConfiguration().orientation
                 == Configuration.ORIENTATION_LANDSCAPE;
-        int width = options.getInt(landscape
-                ? AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH
-                : AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
-        if (width <= 0) {
-            width = options.getInt(landscape
-                    ? AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH
-                    : AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0);
-        }
-        int height = options.getInt(landscape
-                ? AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT
-                : AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0);
-        if (height <= 0) {
-            height = options.getInt(landscape
-                    ? AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT
-                    : AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
-        }
+        int width = preferredBound(options,
+                AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,
+                AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, landscape);
+        int height = preferredBound(options,
+                AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,
+                AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, landscape);
         return new int[]{width, height};
+    }
+
+    private static int preferredBound(Bundle options, String minKey, String maxKey,
+                                      boolean preferMax) {
+        int value = options.getInt(preferMax ? maxKey : minKey, 0);
+        if (value <= 0) {
+            value = options.getInt(preferMax ? minKey : maxKey, 0);
+        }
+        return value;
     }
 
     /**
@@ -97,21 +163,70 @@ public final class Widgets {
         return widthDp > 0 && heightDp > 0 && heightDp * 2 >= widthDp * 3;
     }
 
-    /** Colours for the widget text and status pills, depending on the surface material. */
+    /** Below this width the flat pill uses the narrow wordmark so DEVGUARD stays complete. */
+    static final int PILL_NARROW_WIDTH_DP = 130;
+
+    /** Shortest tall-Pill cell that still fits the standard rotated label block. */
+    static final int PILL_TALL_MIN_HEIGHT_DP = 160;
+
+    static float pillWordmarkSp(int widthDp) {
+        return widthDp > 0 && widthDp < PILL_NARROW_WIDTH_DP ? 8f : 10f;
+    }
+
+    /** True when a cell is clearly taller than wide, so the tall composition is better. */
+    static boolean isTallColumn(int widthDp, int heightDp) {
+        return widthDp > 0 && heightDp > 0 && heightDp * 5 > widthDp * 6;
+    }
+
+    static boolean isShortTallPill(int heightDp) {
+        return heightDp > 0 && heightDp < PILL_TALL_MIN_HEIGHT_DP;
+    }
+
+    static boolean isPillLayout(int layout) {
+        return layout == R.layout.widget_pill
+                || layout == R.layout.widget_pill_tall
+                || layout == R.layout.widget_pill_tall_short;
+    }
+
+    /** The mode readout in the Compact LCD, keeping the terminal cursor. */
+    static int modeText(boolean dev) {
+        return dev ? R.string.dg_mode_dev : R.string.dg_mode_safe;
+    }
+
+    /** The Expanded header chip: clean labels without the terminal cursor. */
+    static int chipText(boolean dev) {
+        return dev ? R.string.widget_chip_dev : R.string.widget_chip_safe;
+    }
+
+    /** The action key label; narrow cells use the short form so it never wraps. */
+    static int actionText(boolean dev, boolean narrow) {
+        if (narrow) {
+            return dev ? R.string.widget_action_safe_short
+                    : R.string.widget_action_restore_short;
+        }
+        return dev ? R.string.action_safe : R.string.action_restore;
+    }
+
+    /** LCD fill with or without the Specular Highlight Rim, independent of the card rim. */
+    static int lcdBackground(Context context) {
+        return WidgetSurface.hasSpecularRim(context)
+                ? R.drawable.bg_widget_lcd_rim : R.drawable.bg_widget_lcd;
+    }
+
+    static int lcdChipBackground(Context context) {
+        return WidgetSurface.hasSpecularRim(context)
+                ? R.drawable.bg_widget_lcd_chip_rim : R.drawable.bg_widget_lcd_chip;
+    }
+
+    /** Colours for the widget text and switch art, depending on the surface material. */
     private static final class Palette {
         final int textColor;
-        final int dimColor;
-        final int offPillBackground;
-        final int offPillText;
         final int offDot;
         final int offSwitchBackground;
         final int offTrack;
 
         Palette(Context context, boolean clear, boolean rim) {
-            textColor = context.getColor(clear ? R.color.clear_text : R.color.widget_text);
-            dimColor = context.getColor(clear ? R.color.clear_text_dim : R.color.widget_dim);
-            offPillBackground = clear ? R.drawable.bg_widget_pill_clear : R.drawable.bg_widget_pill_off;
-            offPillText = dimColor;
+            textColor = context.getColor(clear ? R.color.clear_text : R.color.widget_brand_text);
             offDot = clear ? R.drawable.dot_clear_off : R.drawable.dot_off;
             // On the Clear surface the toggle track goes transparent instead of gray.
             // The off-state switch keeps a specular rim stroke only when the rim
@@ -131,14 +246,36 @@ public final class Widgets {
         return build(context, layout, 0, 0);
     }
 
-    static RemoteViews build(Context context, int layout, int widthDp, int heightDp) {
+    /**
+     * Responsive variant for one widget family at a concrete size. Shared by the single
+     * legacy build and every entry of the exact-size RemoteViews map.
+     */
+    static int layoutFor(int layout, int widthDp, int heightDp) {
         if (layout == R.layout.widget_pill && isTallCell(widthDp, heightDp)) {
-            layout = R.layout.widget_pill_tall;
+            return isShortTallPill(heightDp)
+                    ? R.layout.widget_pill_tall_short : R.layout.widget_pill_tall;
         }
+        if (layout == R.layout.widget_compact && isTallColumn(widthDp, heightDp)) {
+            return R.layout.widget_compact_tall;
+        }
+        if (layout == R.layout.widget_expanded && isTallColumn(widthDp, heightDp)) {
+            return R.layout.widget_expanded_tall;
+        }
+        return layout;
+    }
+
+    static RemoteViews build(Context context, int layout, int widthDp, int heightDp) {
+        layout = layoutFor(layout, widthDp, heightDp);
+        // The launcher inflates widget resources in its own configuration. Resolve the
+        // colours set from code in that same (system) configuration, not in a themed
+        // Activity context: a forced app Appearance would otherwise pair day text with
+        // night widget art.
+        context = context.getApplicationContext();
         RemoteViews views = new RemoteViews(context.getPackageName(), layout);
         final Palette palette = new Palette(context, WidgetSurface.isClear(context),
                 WidgetSurface.hasSpecularRim(context));
-        final int navy = context.getColor(R.color.navy);
+        final int signalInk = context.getColor(R.color.widget_brand_signal_ink);
+        final int actionInk = context.getColor(R.color.widget_brand_action_ink);
 
         boolean hasPermission = DevSettings.hasPermission(context);
         boolean dev = DevSettings.isDevOptionsEnabled(context);
@@ -146,12 +283,14 @@ public final class Widgets {
         boolean wifiSupported = DevSettings.supportsWireless();
         boolean wifi = wifiSupported && DevSettings.isWirelessEnabled(context);
 
-        boolean pill = layout == R.layout.widget_pill || layout == R.layout.widget_pill_tall;
+        boolean pill = isPillLayout(layout);
         int rootId = pill ? R.id.w_pill_root : R.id.w_root;
         views.setInt(rootId, "setBackgroundResource", WidgetSurface.backgroundFor(context));
 
-        if (layout == R.layout.widget_pill_tall) {
+        if (layout == R.layout.widget_pill_tall || layout == R.layout.widget_pill_tall_short) {
             // Upright switch: thumb at the top means Development Mode, at the bottom Safe Mode.
+            views.setImageViewResource(R.id.w_pill_led,
+                    dev ? R.drawable.dot_on : palette.offDot);
             views.setTextColor(R.id.w_pill_brand, palette.textColor);
             views.setInt(R.id.w_pill_track, "setBackgroundResource",
                     dev ? R.drawable.bg_widget_track_on : palette.offTrack);
@@ -168,7 +307,9 @@ public final class Widgets {
         }
 
         if (layout == R.layout.widget_pill) {
-            // Nothing but the switch: the whole pill is the toggle.
+            // Nothing but the label and switch: the whole pill is the toggle.
+            views.setTextViewTextSize(R.id.w_pill_brand,
+                    TypedValue.COMPLEX_UNIT_SP, pillWordmarkSp(widthDp));
             views.setTextColor(R.id.w_pill_brand, palette.textColor);
             views.setImageViewResource(R.id.w_pill_switch,
                     dev ? R.drawable.widget_pill_switch_on : palette.offSwitchBackground);
@@ -181,30 +322,40 @@ public final class Widgets {
         }
 
         views.setTextColor(R.id.w_brand, palette.textColor);
-        views.setTextViewText(R.id.w_mode_chip, context.getString(
-                dev ? R.string.mode_dev_short : R.string.mode_safe_short));
-        views.setInt(R.id.w_mode_chip, "setBackgroundResource",
-                dev ? R.drawable.bg_widget_pill_on : palette.offPillBackground);
-        views.setTextColor(R.id.w_mode_chip, dev ? navy : palette.offPillText);
 
         views.setTextViewText(R.id.w_mode_action, context.getString(
-                dev ? R.string.action_safe : R.string.action_restore));
-        views.setTextColor(R.id.w_mode_action, navy);
+                actionText(dev, layout == R.layout.widget_compact_tall)));
+        views.setInt(R.id.w_mode_action, "setBackgroundResource",
+                dev ? R.drawable.bg_widget_button_dark : R.drawable.bg_widget_button_primary);
+        views.setTextColor(R.id.w_mode_action, dev ? actionInk : signalInk);
         views.setOnClickPendingIntent(R.id.w_mode_action,
                 broadcast(context, ACTION_MODE, REQ_MODE));
 
-        if (layout == R.layout.widget_compact) {
-            views.setTextColor(R.id.w_status_line, palette.dimColor);
+        if (layout == R.layout.widget_compact || layout == R.layout.widget_compact_tall) {
+            views.setImageViewResource(R.id.w_led_dev,
+                    dev ? R.drawable.dot_on : palette.offDot);
+            views.setImageViewResource(R.id.w_led_usb,
+                    usb ? R.drawable.dot_on : palette.offDot);
+            views.setImageViewResource(R.id.w_led_wifi,
+                    wifi ? R.drawable.dot_on : palette.offDot);
             CharSequence status;
             if (!hasPermission) {
                 status = context.getString(R.string.widget_setup_needed);
             } else {
-                status = context.getString(dev ? R.string.tile_state_dev : R.string.tile_state_safe);
+                status = context.getString(modeText(dev));
             }
             views.setTextViewText(R.id.w_status_line, status);
+            views.setInt(R.id.w_status_line, "setBackgroundResource", lcdBackground(context));
+            views.setTextColor(R.id.w_status_line,
+                    context.getColor(R.color.widget_brand_lcd_ink));
             views.setOnClickPendingIntent(R.id.w_root, openApp(context));
             return views;
         }
+
+        views.setTextViewText(R.id.w_mode_chip, context.getString(chipText(dev)));
+        views.setInt(R.id.w_mode_chip, "setBackgroundResource", lcdChipBackground(context));
+        views.setTextColor(R.id.w_mode_chip,
+                context.getColor(R.color.widget_brand_lcd_ink));
 
         views.setTextColor(R.id.w_dev_label, palette.textColor);
         views.setTextColor(R.id.w_usb_label, palette.textColor);
@@ -234,28 +385,31 @@ public final class Widgets {
                                 int rowId, int dotId, int valueId, boolean enabled,
                                 String label, String action, int requestCode) {
         views.setImageViewResource(dotId, enabled ? R.drawable.dot_on : palette.offDot);
-        views.setTextViewText(valueId,
-                context.getString(enabled ? R.string.state_on : R.string.state_off));
         views.setInt(valueId, "setBackgroundResource",
-                enabled ? R.drawable.bg_widget_pill_on : palette.offPillBackground);
-        views.setTextColor(valueId,
-                enabled ? context.getColor(R.color.navy) : palette.offPillText);
-        views.setContentDescription(rowId, context.getString(R.string.widget_row_content,
-                label, context.getString(enabled ? R.string.state_on : R.string.state_off)));
+                enabled ? R.drawable.widget_pill_switch_on : palette.offSwitchBackground);
+        String description = context.getString(R.string.widget_row_content, label,
+                context.getString(enabled ? R.string.state_on : R.string.state_off));
+        views.setContentDescription(rowId, description);
+        views.setContentDescription(valueId, description);
         if (action != null) {
-            views.setOnClickPendingIntent(rowId, broadcast(context, action, requestCode));
+            // The row and its switch share one PendingIntent: either affordance toggles once.
+            PendingIntent toggle = broadcast(context, action, requestCode);
+            views.setOnClickPendingIntent(rowId, toggle);
+            views.setOnClickPendingIntent(valueId, toggle);
         }
     }
 
     private static void bindUnavailable(Context context, RemoteViews views, Palette palette,
                                         int rowId, int dotId, int valueId, String label) {
         views.setImageViewResource(dotId, palette.offDot);
-        views.setTextViewText(valueId, context.getString(R.string.widget_wifi_unavailable));
-        views.setInt(valueId, "setBackgroundResource", palette.offPillBackground);
-        views.setTextColor(valueId, palette.offPillText);
-        views.setContentDescription(rowId, context.getString(R.string.widget_row_content, label,
-                context.getString(R.string.widget_wifi_unavailable)));
-        views.setOnClickPendingIntent(rowId, openApp(context));
+        views.setInt(valueId, "setBackgroundResource", palette.offSwitchBackground);
+        String description = context.getString(R.string.widget_row_content, label,
+                context.getString(R.string.widget_wifi_unavailable));
+        views.setContentDescription(rowId, description);
+        views.setContentDescription(valueId, description);
+        PendingIntent open = openApp(context);
+        views.setOnClickPendingIntent(rowId, open);
+        views.setOnClickPendingIntent(valueId, open);
     }
 
     private static PendingIntent broadcast(Context context, String action, int requestCode) {

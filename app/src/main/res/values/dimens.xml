@@ -17,4 +17,18 @@
     <dimen name="row_icon_size">22dp</dimen>
     <dimen name="button_height">52dp</dimen>
     <dimen name="header_logo">40dp</dimen>
+
+    <!-- DG-01 console rhythm (matches the 390x844 boards, adapted to Android insets). -->
+    <dimen name="dg_gutter">20dp</dimen>
+    <dimen name="dg_gap">12dp</dimen>
+    <dimen name="dg_header_height">48dp</dimen>
+    <dimen name="dg_icon_button">48dp</dimen>
+    <dimen name="dg_lcd_height">156dp</dimen>
+    <dimen name="dg_switch_panel_height">190dp</dimen>
+    <dimen name="dg_timer_panel_height">196dp</dimen>
+    <dimen name="dg_rocker_height">152dp</dimen>
+    <dimen name="dg_primary_height">72dp</dimen>
+    <dimen name="dg_footer_height">48dp</dimen>
+    <dimen name="dg_action_height">48dp</dimen>
+
 </resources>

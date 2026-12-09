@@ -3,7 +3,6 @@
     android:id="@+id/profiles_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg"
     android:clipToPadding="true"
     android:fillViewport="true"
     android:fitsSystemWindows="true"
@@ -13,218 +12,308 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:paddingStart="@dimen/screen_margin"
-        android:paddingTop="@dimen/space_m"
-        android:paddingEnd="@dimen/screen_margin"
-        android:paddingBottom="@dimen/space_xxl">
+        android:paddingStart="@dimen/dg_gutter"
+        android:paddingTop="8dp"
+        android:paddingEnd="@dimen/dg_gutter"
+        android:paddingBottom="@dimen/dg_footer_height">
 
+        <!-- DG-01 header. -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="@dimen/dg_header_height"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:gravity="center_vertical"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/profiles_brand_title"
+                    style="@style/DgText.Wordmark"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/app_name" />
+
+                <TextView
+                    android:id="@+id/profiles_brand_subtitle"
+                    style="@style/DgText.Subtitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp"
+                    android:text="@string/dg_profiles_subtitle" />
+            </LinearLayout>
+
+            <ImageButton
+                android:id="@+id/btn_theme"
+                android:layout_width="@dimen/dg_icon_button"
+                android:layout_height="@dimen/dg_icon_button"
+                android:contentDescription="@string/dg_theme_toggle"
+                android:padding="14dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_dg_moon" />
+        </LinearLayout>
+
+        <!-- Back + section title + slot count. -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="4dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
             <ImageButton
                 android:id="@+id/btn_back"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:layout_width="@dimen/dg_icon_button"
+                android:layout_height="@dimen/dg_icon_button"
                 android:contentDescription="@string/profiles_title"
+                android:padding="14dp"
                 android:rotation="180"
-                android:src="@drawable/ic_chevron"
-                android:tint="@color/text_primary" />
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_chevron" />
 
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="@dimen/space_xs"
+                android:layout_marginStart="4dp"
                 android:layout_weight="1"
                 android:orientation="vertical">
 
                 <TextView
+                    android:id="@+id/profiles_section_title"
+                    style="@style/DgText.Label"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/profiles_title"
-                    android:textAppearance="@style/Text.Section" />
+                    android:textSize="13sp" />
 
                 <TextView
                     android:id="@+id/profiles_count"
+                    style="@style/DgText.Subtitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="1dp"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="13sp" />
+                    android:layout_marginTop="1dp" />
             </LinearLayout>
         </LinearLayout>
 
         <LinearLayout
-            android:id="@+id/session_card_profiles"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_l"
-            android:background="@drawable/bg_card"
-            android:orientation="vertical"
-            android:padding="@dimen/space_l"
-            android:visibility="gone">
-
-            <TextView
-                android:id="@+id/session_profiles_summary"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:textAppearance="@style/Text.CardHeading" />
-
-            <TextView
-                android:id="@+id/session_profiles_detail"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:lineSpacingExtra="2dp"
-                android:textAppearance="@style/Text.CardDetail" />
-
-            <TextView
-                android:id="@+id/session_profiles_manage"
-                android:layout_width="match_parent"
-                android:layout_height="46dp"
-                android:layout_marginTop="14dp"
-                android:background="@drawable/bg_button_secondary"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:text="@string/session_open_action"
-                android:textColor="@color/text_primary"
-                android:textSize="13sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_l"
+            android:layout_marginTop="@dimen/dg_gap"
             android:orientation="horizontal">
 
             <TextView
                 android:id="@+id/btn_new_profile"
+                style="@style/DgText.HardButton.Small"
                 android:layout_width="0dp"
-                android:layout_height="@dimen/button_height"
-                android:layout_marginEnd="@dimen/space_s"
+                android:layout_height="52dp"
                 android:layout_weight="1"
-                android:background="@drawable/bg_button_primary"
                 android:clickable="true"
                 android:focusable="true"
-                android:gravity="center"
-                android:text="@string/profiles_new"
-                android:textColor="@color/navy"
-                android:textSize="14sp"
-                android:textStyle="bold" />
+                android:text="@string/profiles_new" />
 
             <TextView
                 android:id="@+id/btn_save_current"
+                style="@style/DgText.HardButton.Small"
                 android:layout_width="0dp"
-                android:layout_height="@dimen/button_height"
-                android:layout_marginStart="@dimen/space_s"
+                android:layout_height="52dp"
+                android:layout_marginStart="8dp"
                 android:layout_weight="1"
-                android:background="@drawable/bg_button_secondary"
                 android:clickable="true"
+                android:contentDescription="@string/profiles_save_current"
                 android:focusable="true"
-                android:gravity="center"
-                android:text="@string/profiles_save_current"
-                android:textColor="@color/text_primary"
-                android:textSize="14sp"
-                android:textStyle="bold" />
+                android:text="@string/dg_save_current" />
         </LinearLayout>
 
+        <TextView
+            android:id="@+id/profiles_unreadable"
+            style="@style/DgText.Hint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:visibility="gone" />
+
+        <!-- Permission warning, compact. -->
         <LinearLayout
             android:id="@+id/permission_card"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_l"
-            android:background="@drawable/bg_card_warn"
+            android:layout_marginTop="@dimen/dg_gap"
             android:orientation="vertical"
-            android:padding="@dimen/space_l"
+            android:padding="14dp"
             android:visibility="gone">
 
-            <LinearLayout
-                android:layout_width="match_parent"
+            <TextView
+                android:id="@+id/permission_title"
+                style="@style/DgText.Label"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <ImageView
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
-                    android:contentDescription="@null"
-                    android:src="@drawable/ic_warn"
-                    android:tint="@color/warn_ink" />
-
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="@dimen/space_m"
-                    android:layout_weight="1"
-                    android:text="@string/setup_required"
-                    android:textAppearance="@style/Text.CardHeading" />
-            </LinearLayout>
+                android:text="@string/dg_permission_title" />
 
             <TextView
+                android:id="@+id/permission_body"
+                style="@style/DgText.Hint"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_s"
-                android:lineSpacingExtra="2dp"
-                android:text="@string/setup_required_body"
-                android:textAppearance="@style/Text.CardDetail" />
+                android:layout_marginTop="6dp"
+                android:text="@string/setup_required_body" />
 
             <TextView
                 android:id="@+id/btn_profiles_setup"
+                style="@style/DgText.HardButton.Small"
                 android:layout_width="match_parent"
-                android:layout_height="46dp"
-                android:layout_marginTop="14dp"
-                android:background="@drawable/bg_button_primary"
+                android:layout_height="@dimen/dg_action_height"
+                android:layout_marginTop="10dp"
                 android:clickable="true"
                 android:focusable="true"
-                android:gravity="center"
-                android:text="@string/action_setup"
-                android:textColor="@color/navy"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+                android:text="@string/action_setup" />
         </LinearLayout>
 
+        <!-- Existing session/recovery card. Sessions still start on Home. -->
+        <LinearLayout
+            android:id="@+id/session_card_profiles"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/dg_gap"
+            android:orientation="vertical"
+            android:padding="14dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/session_profiles_summary"
+                style="@style/DgText.Label"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
+            <TextView
+                android:id="@+id/session_profiles_detail"
+                style="@style/DgText.Hint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp" />
+
+            <TextView
+                android:id="@+id/session_profiles_manage"
+                style="@style/DgText.HardButton.Small"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/dg_action_height"
+                android:layout_marginTop="10dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:text="@string/session_open_action" />
+        </LinearLayout>
+
+        <!-- Empty library: LCD slots + quick-start hardware panel. -->
         <LinearLayout
             android:id="@+id/profiles_empty"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_l"
-            android:background="@drawable/bg_card"
+            android:layout_marginTop="@dimen/dg_gap"
             android:orientation="vertical"
-            android:padding="@dimen/space_l"
             android:visibility="gone">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/profiles_empty"
-                android:textAppearance="@style/Text.CardHeading" />
+            <LinearLayout
+                android:id="@+id/profiles_empty_lcd"
+                android:layout_width="match_parent"
+                android:layout_height="150dp"
+                android:orientation="vertical">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/profiles_empty_slots"
+                        style="@style/DgText.Lcd"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/dg_slots_label" />
+
+                    <TextView
+                        android:id="@+id/profiles_empty_used"
+                        style="@style/DgText.Lcd"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/profiles_empty_title"
+                    style="@style/DgText.Lcd.Large"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:autoSizeMaxTextSize="54sp"
+                    android:autoSizeMinTextSize="34sp"
+                    android:autoSizeStepGranularity="2sp"
+                    android:autoSizeTextType="uniform"
+                    android:gravity="center_vertical"
+                    android:maxLines="1"
+                    android:text="@string/dg_no_profiles_lcd" />
+
+                <TextView
+                    android:id="@+id/profiles_empty_hint"
+                    style="@style/DgText.Lcd"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:autoSizeMaxTextSize="22sp"
+                    android:autoSizeMinTextSize="12sp"
+                    android:autoSizeStepGranularity="1sp"
+                    android:autoSizeTextType="uniform"
+                    android:maxLines="1"
+                    android:text="@string/dg_profiles_empty_hint" />
+            </LinearLayout>
 
             <TextView
+                android:id="@+id/profiles_empty_note"
+                style="@style/DgText.Hint"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:text="@string/profiles_empty_desc"
-                android:textAppearance="@style/Text.CardDetail" />
-
-            <TextView
-                android:id="@+id/btn_restore_templates"
-                android:layout_width="match_parent"
-                android:layout_height="46dp"
-                android:layout_marginTop="14dp"
-                android:background="@drawable/bg_button_primary"
-                android:clickable="true"
-                android:focusable="true"
+                android:layout_marginTop="8dp"
                 android:gravity="center"
-                android:text="@string/profiles_restore_starters"
-                android:textColor="@color/navy"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+                android:text="@string/dg_profiles_empty_note" />
         </LinearLayout>
+
+        <!-- Starter templates stay available while any are missing, even with profiles saved. -->
+            <LinearLayout
+                android:id="@+id/profiles_quick_panel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/dg_gap"
+                android:orientation="vertical"
+                android:paddingStart="14dp"
+                android:paddingTop="18dp"
+                android:paddingEnd="14dp"
+                android:paddingBottom="14dp">
+
+                <TextView
+                    android:id="@+id/profiles_quick_label"
+                    style="@style/DgText.Label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/dg_quick_start" />
+
+                <LinearLayout
+                    android:id="@+id/profiles_quick_list"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:orientation="vertical" />
+
+                <TextView
+                    android:id="@+id/btn_restore_templates"
+                    style="@style/DgText.HardButton.Small"
+                    android:layout_width="match_parent"
+                    android:layout_height="@dimen/dg_action_height"
+                    android:layout_marginTop="10dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:text="@string/profiles_restore_starters" />
+            </LinearLayout>
 
         <LinearLayout
             android:id="@+id/profiles_list"

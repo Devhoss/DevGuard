@@ -10,6 +10,7 @@ import android.app.Notification;
 import android.app.NotificationManager;
 import android.content.Context;
 
+import com.devhoss.devguard.R;
 import com.devhoss.devguard.environment.EnvironmentConfig;
 import com.devhoss.devguard.settings.SettingId;
 import com.devhoss.devguard.settings.SettingValue;
@@ -71,6 +72,9 @@ public class SessionNotificationsTest {
         assertTrue(notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString()
                 .contains("Temp"));
         assertNotNull(manager.getNotificationChannel("timed_sessions"));
+        // The status-bar glyph is the neutral brand mark, never a mode-specific glyph.
+        assertNotNull(notification.getSmallIcon());
+        assertEquals(R.drawable.ic_brand_mark, notification.getSmallIcon().getResId());
         // Repeated delivery for the same session replaces its own notification.
         assertTrue(SessionNotifications.maybeNotify(context, session(SessionStatus.COMPLETED)));
         assertEquals(1, shadowManager.getAllNotifications().size());

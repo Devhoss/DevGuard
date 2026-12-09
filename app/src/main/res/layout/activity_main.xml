@@ -3,463 +3,148 @@
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg"
     android:clipToPadding="true"
     android:fillViewport="true"
     android:fitsSystemWindows="true"
     android:scrollbars="none">
 
     <LinearLayout
+        android:id="@+id/console"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:paddingStart="@dimen/screen_margin"
-        android:paddingTop="@dimen/space_l"
-        android:paddingEnd="@dimen/screen_margin"
-        android:paddingBottom="@dimen/space_xxl">
+        android:paddingStart="@dimen/dg_gutter"
+        android:paddingTop="8dp"
+        android:paddingEnd="@dimen/dg_gutter"
+        android:paddingBottom="8dp">
 
-        <!-- Header -->
+        <!-- DG-01 header: mark + wordmark lockup, theme key, settings key. -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="@dimen/dg_header_height"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <FrameLayout
-                android:layout_width="@dimen/header_logo"
-                android:layout_height="@dimen/header_logo"
-                android:background="@drawable/bg_logo">
-
-                <ImageView
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:layout_gravity="center"
-                    android:contentDescription="@null"
-                    android:src="@drawable/ic_tile"
-                    android:tint="@color/mint" />
-            </FrameLayout>
-
             <LinearLayout
+                android:id="@+id/profile_selector"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="@dimen/space_m"
+                android:layout_height="match_parent"
                 android:layout_weight="1"
-                android:orientation="vertical">
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-                <TextView
-                    android:layout_width="wrap_content"
+                <LinearLayout
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:text="@string/app_name"
-                    android:textColor="@color/text_primary"
-                    android:textSize="21sp"
-                    android:textStyle="bold" />
+                    android:layout_weight="1"
+                    android:orientation="vertical">
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="1dp"
-                    android:text="@string/tagline"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="12sp" />
+                    <!-- The mark shares the wordmark's line; the subtitle sits under it. -->
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            android:id="@+id/brand_mark"
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_brand_mark"
+                            android:tint="@color/brand_signal" />
+
+                        <TextView
+                            android:id="@+id/brand_title"
+                            style="@style/DgText.Wordmark"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:text="@string/app_name" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/brand_subtitle"
+                        style="@style/DgText.Subtitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="28dp"
+                        android:layout_marginTop="1dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="@string/dg_profile_select" />
+                </LinearLayout>
             </LinearLayout>
 
             <ImageButton
+                android:id="@+id/btn_theme"
+                android:layout_width="@dimen/dg_icon_button"
+                android:layout_height="@dimen/dg_icon_button"
+                android:contentDescription="@string/dg_theme_toggle"
+                android:padding="14dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_dg_moon" />
+
+            <ImageButton
                 android:id="@+id/btn_settings"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:contentDescription="@string/settings_title"
-                android:src="@drawable/ic_settings"
-                android:tint="@color/text_secondary" />
+                android:layout_width="@dimen/dg_icon_button"
+                android:layout_height="@dimen/dg_icon_button"
+                android:layout_marginStart="8dp"
+                android:contentDescription="@string/dg_settings"
+                android:padding="14dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_dg_sliders" />
         </LinearLayout>
 
-        <!-- Mode card -->
+        <!-- Main LCD status display. -->
         <LinearLayout
+            android:id="@+id/lcd_screen"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_xl"
-            android:background="@drawable/bg_card_hero"
-            android:orientation="vertical"
-            android:padding="22dp">
+            android:layout_height="@dimen/dg_lcd_height"
+            android:layout_marginTop="@dimen/dg_gap"
+            android:orientation="vertical">
 
             <LinearLayout
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
-                <ImageView
-                    android:id="@+id/mode_icon"
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
-                    android:contentDescription="@null"
-                    android:src="@drawable/ic_shield"
-                    android:tint="@color/hero_label" />
-
                 <TextView
+                    android:id="@+id/lcd_mode_label"
+                    style="@style/DgText.Lcd"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="@dimen/space_s"
-                    android:text="@string/header_current_mode"
-                    android:textAppearance="@style/Text.CardLabel" />
+                    android:text="@string/dg_lcd_mode" />
+
+                <TextView
+                    android:id="@+id/lcd_adb_state"
+                    style="@style/DgText.Lcd"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="end"
+                    android:maxLines="1"
+                    android:text="@string/dg_lcd_adb_closed" />
             </LinearLayout>
 
             <TextView
                 android:id="@+id/mode_title"
+                style="@style/DgText.Lcd.Large"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:text="@string/mode_dev"
-                android:textAppearance="@style/Text.CardTitle" />
-
-            <TextView
-                android:id="@+id/mode_desc"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="5dp"
-                android:lineSpacingExtra="2dp"
-                android:text="@string/mode_dev_desc"
-                android:textAppearance="@style/Text.CardBody" />
-
-            <TextView
-                android:id="@+id/mode_action"
-                android:layout_width="match_parent"
-                android:layout_height="@dimen/button_height"
-                android:layout_marginTop="20dp"
-                android:background="@drawable/bg_button_primary"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:text="@string/action_safe"
-                android:textColor="@color/navy"
-                android:textSize="15sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <!-- Debugging -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_xl"
-            android:layout_marginBottom="10dp"
-            android:layout_marginStart="4dp"
-            android:text="@string/section_debugging"
-            android:textAppearance="@style/Text.Section" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_card"
-            android:clipToOutline="true"
-            android:orientation="vertical">
-
-            <!-- Developer options -->
-            <LinearLayout
-                android:id="@+id/row_dev"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:background="?android:attr/selectableItemBackground"
-                android:clickable="true"
-                android:focusable="true"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:autoSizeMaxTextSize="60sp"
+                android:autoSizeMinTextSize="34sp"
+                android:autoSizeStepGranularity="2sp"
+                android:autoSizeTextType="uniform"
                 android:gravity="center_vertical"
-                android:minHeight="78dp"
-                android:orientation="horizontal"
-                android:paddingStart="@dimen/space"
-                android:paddingTop="14dp"
-                android:paddingEnd="14dp"
-                android:paddingBottom="14dp">
-
-                <FrameLayout
-                    android:layout_width="@dimen/row_icon_box"
-                    android:layout_height="@dimen/row_icon_box"
-                    android:background="@drawable/bg_icon_box">
-
-                    <ImageView
-                        android:layout_width="@dimen/row_icon_size"
-                        android:layout_height="@dimen/row_icon_size"
-                        android:layout_gravity="center"
-                        android:contentDescription="@null"
-                        android:src="@drawable/ic_dev_options"
-                        android:tint="@color/accent_ink" />
-                </FrameLayout>
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="14dp"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/dev_options_title"
-                        android:textAppearance="@style/Text.RowTitle" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="@string/dev_options_desc"
-                        android:textAppearance="@style/Text.RowDesc" />
-
-                    <TextView
-                        android:id="@+id/status_dev"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="3dp"
-                        android:text="@string/state_off"
-                        android:textAppearance="@style/Text.RowStatus" />
-                </LinearLayout>
-
-                <Switch
-                    android:id="@+id/sw_dev"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="@dimen/space_s"
-                    android:background="@null"
-                    android:showText="false"
-                    android:splitTrack="false"
-                    android:switchMinWidth="56dp"
-                    android:thumb="@drawable/switch_thumb"
-                    android:track="@drawable/switch_track" />
-            </LinearLayout>
-
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:layout_marginStart="70dp"
-                android:background="@color/divider" />
-
-            <!-- USB debugging -->
-            <LinearLayout
-                android:id="@+id/row_usb"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:background="?android:attr/selectableItemBackground"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center_vertical"
-                android:minHeight="78dp"
-                android:orientation="horizontal"
-                android:paddingStart="@dimen/space"
-                android:paddingTop="14dp"
-                android:paddingEnd="14dp"
-                android:paddingBottom="14dp">
-
-                <FrameLayout
-                    android:layout_width="@dimen/row_icon_box"
-                    android:layout_height="@dimen/row_icon_box"
-                    android:background="@drawable/bg_icon_box">
-
-                    <ImageView
-                        android:layout_width="@dimen/row_icon_size"
-                        android:layout_height="@dimen/row_icon_size"
-                        android:layout_gravity="center"
-                        android:contentDescription="@null"
-                        android:src="@drawable/ic_usb"
-                        android:tint="@color/accent_ink" />
-                </FrameLayout>
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="14dp"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/usb_title"
-                        android:textAppearance="@style/Text.RowTitle" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="@string/usb_desc"
-                        android:textAppearance="@style/Text.RowDesc" />
-
-                    <TextView
-                        android:id="@+id/status_usb"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="3dp"
-                        android:text="@string/state_off"
-                        android:textAppearance="@style/Text.RowStatus" />
-                </LinearLayout>
-
-                <Switch
-                    android:id="@+id/sw_usb"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="@dimen/space_s"
-                    android:background="@null"
-                    android:showText="false"
-                    android:splitTrack="false"
-                    android:switchMinWidth="56dp"
-                    android:thumb="@drawable/switch_thumb"
-                    android:track="@drawable/switch_track" />
-            </LinearLayout>
-
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:layout_marginStart="70dp"
-                android:background="@color/divider" />
-
-            <!-- Wireless debugging -->
-            <LinearLayout
-                android:id="@+id/row_wifi"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:background="?android:attr/selectableItemBackground"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center_vertical"
-                android:minHeight="78dp"
-                android:orientation="horizontal"
-                android:paddingStart="@dimen/space"
-                android:paddingTop="14dp"
-                android:paddingEnd="14dp"
-                android:paddingBottom="14dp">
-
-                <FrameLayout
-                    android:layout_width="@dimen/row_icon_box"
-                    android:layout_height="@dimen/row_icon_box"
-                    android:background="@drawable/bg_icon_box">
-
-                    <ImageView
-                        android:layout_width="@dimen/row_icon_size"
-                        android:layout_height="@dimen/row_icon_size"
-                        android:layout_gravity="center"
-                        android:contentDescription="@null"
-                        android:src="@drawable/ic_wireless"
-                        android:tint="@color/accent_ink" />
-                </FrameLayout>
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="14dp"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/wifi_title"
-                        android:textAppearance="@style/Text.RowTitle" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="@string/wifi_desc"
-                        android:textAppearance="@style/Text.RowDesc" />
-
-                    <TextView
-                        android:id="@+id/status_wifi"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="3dp"
-                        android:text="@string/state_off"
-                        android:textAppearance="@style/Text.RowStatus" />
-                </LinearLayout>
-
-                <Switch
-                    android:id="@+id/sw_wifi"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="@dimen/space_s"
-                    android:background="@null"
-                    android:showText="false"
-                    android:splitTrack="false"
-                    android:switchMinWidth="56dp"
-                    android:thumb="@drawable/switch_thumb"
-                    android:track="@drawable/switch_track" />
-            </LinearLayout>
-        </LinearLayout>
-
-        <!-- Profiles -->
-        <TextView
-            android:id="@+id/btn_profiles"
-            android:layout_width="match_parent"
-            android:layout_height="@dimen/button_height"
-            android:layout_marginTop="@dimen/space_l"
-            android:background="@drawable/bg_button_secondary"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center"
-            android:text="@string/profiles_manage"
-            android:textColor="@color/text_primary"
-            android:textSize="15sp"
-            android:textStyle="bold" />
-
-        <!-- Timed session -->
-        <LinearLayout
-            android:id="@+id/session_dashboard_section"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:visibility="gone">
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_xl"
-            android:layout_marginBottom="10dp"
-            android:layout_marginStart="4dp"
-            android:text="@string/session_dashboard_section"
-            android:textAppearance="@style/Text.Section" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_card"
-            android:orientation="vertical"
-            android:padding="@dimen/space_l">
-
-            <TextView
-                android:id="@+id/session_summary"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/session_dashboard_none"
-                android:textAppearance="@style/Text.CardHeading" />
-
-            <TextView
-                android:id="@+id/btn_session_manage"
-                android:layout_width="match_parent"
-                android:layout_height="46dp"
-                android:layout_marginTop="@dimen/space_m"
-                android:background="@drawable/bg_button_secondary"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:text="@string/session_manage_action"
-                android:textColor="@color/text_primary"
-                android:textSize="14sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-        </LinearLayout>
-
-        <!-- Snapshot -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_xl"
-            android:layout_marginBottom="10dp"
-            android:layout_marginStart="4dp"
-            android:text="@string/section_snapshot"
-            android:textAppearance="@style/Text.Section" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_card"
-            android:orientation="vertical"
-            android:padding="@dimen/space_l">
+                android:maxLines="1"
+                android:text="@string/dg_mode_dev" />
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -467,170 +152,241 @@
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
-                <FrameLayout
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
-                    android:background="@drawable/bg_icon_box">
-
-                    <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:layout_gravity="center"
-                        android:contentDescription="@null"
-                        android:src="@drawable/ic_snapshot"
-                        android:tint="@color/accent_ink" />
-                </FrameLayout>
-
-                <LinearLayout
+                <TextView
+                    android:id="@+id/lcd_settings_state"
+                    style="@style/DgText.Lcd"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="@dimen/space_m"
                     android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:id="@+id/snapshot_status"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/snapshot_none"
-                        android:textAppearance="@style/Text.CardHeading" />
-
-                    <TextView
-                        android:id="@+id/snapshot_desc"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="1dp"
-                        android:text="@string/snapshot_none_desc"
-                        android:textAppearance="@style/Text.CardDetail" />
-                </LinearLayout>
+                    android:maxLines="1"
+                    android:ellipsize="end" />
 
                 <TextView
-                    android:id="@+id/snapshot_manage"
+                    android:id="@+id/lcd_timer_state"
+                    style="@style/DgText.Lcd"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:background="?android:attr/selectableItemBackgroundBorderless"
+                    android:layout_marginStart="8dp"
+                    android:maxLines="1"
+                    android:text="@string/dg_lcd_timer_off" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Horizontal rocker bank. -->
+        <LinearLayout
+            android:id="@+id/switch_panel"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/dg_switch_panel_height"
+            android:layout_marginTop="@dimen/dg_gap"
+            android:baselineAligned="false"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:paddingStart="8dp"
+            android:paddingTop="12dp"
+            android:paddingEnd="8dp"
+            android:paddingBottom="8dp">
+
+            <com.devhoss.devguard.ui.RockerSwitchView
+                android:id="@+id/sw_dev"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/dg_rocker_height"
+                android:layout_weight="1" />
+
+            <com.devhoss.devguard.ui.RockerSwitchView
+                android:id="@+id/sw_usb"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/dg_rocker_height"
+                android:layout_weight="1" />
+
+            <com.devhoss.devguard.ui.RockerSwitchView
+                android:id="@+id/sw_wifi"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/dg_rocker_height"
+                android:layout_weight="1" />
+        </LinearLayout>
+
+        <!-- Timer instrument: interactive duration selector when idle; read-only while a session is active. -->
+        <LinearLayout
+            android:id="@+id/timer_panel"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/dg_timer_panel_height"
+            android:layout_marginTop="@dimen/dg_gap"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="14dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="14dp"
+            android:paddingBottom="6dp">
+
+            <com.devhoss.devguard.ui.DialView
+                android:id="@+id/home_dial"
+                android:layout_width="184dp"
+                android:layout_height="184dp" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:gravity="center_vertical"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/timer_label"
+                    style="@style/DgText.Label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/dg_timer_label" />
+
+                <TextView
+                    android:id="@+id/timer_value"
+                    style="@style/DgText.Lcd.Timer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:autoSizeMaxTextSize="52sp"
+                    android:autoSizeMinTextSize="28sp"
+                    android:autoSizeStepGranularity="2sp"
+                    android:autoSizeTextType="uniform"
+                    android:maxLines="1"
+                    android:text="@string/dg_timer_off" />
+
+                <TextView
+                    android:id="@+id/timer_hint"
+                    style="@style/DgText.Hint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/dg_timer_hint_select_profile" />
+
+                <TextView
+                    android:id="@+id/btn_session_manage"
+                    style="@style/DgText.HardButton.Small"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="6dp"
                     android:clickable="true"
                     android:focusable="true"
-                    android:padding="8dp"
-                    android:text="@string/snapshot_manage"
-                    android:textColor="@color/accent_ink"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
+                    android:gravity="center_vertical"
+                    android:text="@string/dg_timer_manage"
+                    android:visibility="gone" />
             </LinearLayout>
+        </LinearLayout>
+
+        <!-- Primary session action, then the existing mode switch as a secondary key. -->
+        <TextView
+            android:id="@+id/btn_start_session"
+            style="@style/DgText.HardButton"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/dg_primary_height"
+            android:layout_marginTop="@dimen/dg_gap"
+            android:clickable="true"
+            android:focusable="true" />
+
+        <TextView
+            android:id="@+id/mode_action"
+            style="@style/DgText.HardButton"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/dg_action_height"
+            android:layout_marginTop="@dimen/dg_gap"
+            android:clickable="true"
+            android:focusable="true" />
+
+        <!-- DG-01 footer: snapshot status, optional restore shortcut, profiles. -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/dg_footer_height"
+            android:layout_marginTop="@dimen/dg_gap"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
             <TextView
-                android:id="@+id/snapshot_time"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:textColor="@color/text_tertiary"
-                android:textSize="12sp"
-                android:visibility="gone" />
+                android:id="@+id/snapshot_status"
+                style="@style/DgText.Footer"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:ellipsize="end"
+                android:focusable="true"
+                android:maxLines="1" />
 
             <TextView
                 android:id="@+id/snapshot_restore"
-                android:layout_width="match_parent"
-                android:layout_height="46dp"
-                android:layout_marginTop="14dp"
-                android:background="@drawable/bg_button_secondary"
+                style="@style/DgText.Footer"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:layout_marginStart="8dp"
                 android:clickable="true"
                 android:focusable="true"
-                android:gravity="center"
-                android:text="@string/action_restore_short"
-                android:textColor="@color/text_primary"
-                android:textSize="14sp"
-                android:textStyle="bold"
+                android:gravity="center_vertical"
+                android:text="@string/dg_footer_restore"
                 android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/btn_profiles"
+                style="@style/DgText.Footer"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:layout_marginStart="12dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:text="@string/dg_footer_profiles" />
         </LinearLayout>
 
-        <!-- Permission -->
+        <!-- Permission problem stays visible and actionable, but does not own the screen. -->
         <LinearLayout
             android:id="@+id/permission_card"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_l"
-            android:background="@drawable/bg_card_warn"
+            android:layout_marginTop="@dimen/dg_gap"
             android:orientation="vertical"
-            android:padding="@dimen/space_l"
+            android:padding="14dp"
             android:visibility="gone">
 
-            <LinearLayout
-                android:layout_width="match_parent"
+            <TextView
+                android:id="@+id/permission_title"
+                style="@style/DgText.Label"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <ImageView
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
-                    android:contentDescription="@null"
-                    android:src="@drawable/ic_warn"
-                    android:tint="@color/warn_ink" />
-
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="@dimen/space_m"
-                    android:layout_weight="1"
-                    android:text="@string/setup_required"
-                    android:textAppearance="@style/Text.CardHeading" />
-            </LinearLayout>
+                android:text="@string/dg_permission_title" />
 
             <TextView
                 android:id="@+id/permission_body"
+                style="@style/DgText.Hint"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_s"
-                android:lineSpacingExtra="2dp"
-                android:text="@string/setup_required_body"
-                android:textAppearance="@style/Text.CardDetail" />
+                android:layout_marginTop="6dp"
+                android:text="@string/setup_required_body" />
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
+                android:layout_marginTop="10dp"
                 android:orientation="horizontal">
 
                 <TextView
                     android:id="@+id/btn_copy_command"
+                    style="@style/DgText.HardButton.Small"
                     android:layout_width="0dp"
-                    android:layout_height="46dp"
+                    android:layout_height="@dimen/dg_action_height"
                     android:layout_weight="1"
-                    android:background="@drawable/bg_button_secondary"
                     android:clickable="true"
                     android:focusable="true"
-                    android:gravity="center"
-                    android:text="@string/setup_copy_command"
-                    android:textColor="@color/text_primary"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
+                    android:text="@string/setup_copy_command" />
 
                 <TextView
                     android:id="@+id/btn_setup"
+                    style="@style/DgText.HardButton.Small"
                     android:layout_width="0dp"
-                    android:layout_height="46dp"
-                    android:layout_marginStart="@dimen/space_m"
+                    android:layout_height="@dimen/dg_action_height"
+                    android:layout_marginStart="8dp"
                     android:layout_weight="1"
-                    android:background="@drawable/bg_button_primary"
                     android:clickable="true"
                     android:focusable="true"
-                    android:gravity="center"
-                    android:text="@string/setup_open_guide"
-                    android:textColor="@color/navy"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
+                    android:text="@string/action_setup" />
             </LinearLayout>
         </LinearLayout>
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_xl"
-            android:layout_marginStart="4dp"
-            android:layout_marginEnd="4dp"
-            android:lineSpacingExtra="2dp"
-            android:text="@string/about_note"
-            android:textColor="@color/text_tertiary"
-            android:textSize="11sp" />
     </LinearLayout>
 </ScrollView>

@@ -1,24 +1,22 @@
 package com.devhoss.devguard.profiles;
 
-import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.ActivityNotFoundException;
+import android.app.Dialog;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.content.pm.PackageManager;
-import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
-import android.provider.Settings;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.GridLayout;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
-import android.widget.RadioGroup;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.devhoss.devguard.DevSettings;
@@ -35,14 +33,17 @@ import com.devhoss.devguard.environment.OperationResult;
 import com.devhoss.devguard.settings.SettingId;
 import com.devhoss.devguard.settings.SettingRegistry;
 import com.devhoss.devguard.settings.SettingValue;
-import com.devhoss.devguard.sessions.SchedulingMode;
 import com.devhoss.devguard.sessions.Session;
 import com.devhoss.devguard.sessions.SessionActivity;
 import com.devhoss.devguard.sessions.SessionStatus;
-import com.devhoss.devguard.sessions.SessionConflictException;
 import com.devhoss.devguard.sessions.SessionController;
 import com.devhoss.devguard.sessions.SessionRuntime;
 import com.devhoss.devguard.sessions.SessionUi;
+import com.devhoss.devguard.ui.DgOverlay;
+import com.devhoss.devguard.ui.DgTheme;
+import com.devhoss.devguard.ui.DgTypeface;
+import com.devhoss.devguard.ui.DgUi;
+import com.devhoss.devguard.ui.PanelDrawable;
 
 import java.util.List;
 import java.util.Map;
@@ -53,9 +54,6 @@ import java.util.Map;
  */
 public class ProfilesActivity extends Activity {
 
-    private static final int REQUEST_EXACT_ALARM = 1202;
-    private static final int REQUEST_NOTIFICATIONS = 1203;
-
     private ProfileStore store;
     private AndroidSettingGateway gateway;
     private LinearLayout listContainer;
@@ -63,22 +61,14 @@ public class ProfilesActivity extends Activity {
     private TextView sessionSummaryView;
     private TextView sessionDetailView;
     private View emptyCard;
+    private View quickPanel;
     private View permissionCard;
     private TextView countView;
+    private TextView unreadableView;
+    private TextView profilesEmptyUsed;
+    private LinearLayout quickList;
 
     private boolean receiverRegistered;
-    private AlertDialog sessionDialog;
-    private RadioGroup sessionDurationGroup;
-    private RadioGroup sessionSchedulingGroup;
-    private EditText sessionCustomDuration;
-    private TextView sessionExactWarning;
-    private TextView sessionOpenExact;
-    private TextView sessionInexactDisclosure;
-    private TextView sessionDurationError;
-    private TextView sessionStartButton;
-    private boolean sessionStartInFlight;
-    private View sessionDialogContent;
-    private boolean timerBlocked = true;
     private int sessionCardGeneration;
     private final BroadcastReceiver refreshReceiver = new BroadcastReceiver() {
         @Override
@@ -96,8 +86,8 @@ public class ProfilesActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setTheme(R.style.AppTheme);
+        DgTheme.applyToWindow(this);
         setContentView(R.layout.activity_profiles);
-        ThemeHelper.applySystemBarIcons(this);
 
         store = new ProfileStore(this);
         gateway = new AndroidSettingGateway(this);
@@ -107,55 +97,68 @@ public class ProfilesActivity extends Activity {
         sessionCardView = findViewById(R.id.session_card_profiles);
         sessionSummaryView = findViewById(R.id.session_profiles_summary);
         sessionDetailView = findViewById(R.id.session_profiles_detail);
-        findViewById(R.id.session_profiles_manage).setOnClickListener(v ->
-                startActivity(new Intent(this, SessionActivity.class)));
         emptyCard = findViewById(R.id.profiles_empty);
+        quickPanel = findViewById(R.id.profiles_quick_panel);
         permissionCard = findViewById(R.id.permission_card);
         countView = findViewById(R.id.profiles_count);
+        unreadableView = findViewById(R.id.profiles_unreadable);
+        profilesEmptyUsed = findViewById(R.id.profiles_empty_used);
+        quickList = findViewById(R.id.profiles_quick_list);
 
-        findViewById(R.id.btn_back).setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                finish();
-            }
+        DgUi.root(findViewById(R.id.profiles_root));
+        DgUi.lcd(findViewById(R.id.profiles_empty_lcd));
+        DgUi.panel(findViewById(R.id.profiles_quick_panel));
+        DgUi.panel(sessionCardView);
+        DgUi.panel(permissionCard);
+        DgUi.iconButton(findViewById(R.id.btn_back));
+        DgUi.iconButton(findViewById(R.id.btn_theme));
+        DgUi.hardButton(findViewById(R.id.btn_new_profile), true);
+        DgUi.softButton(findViewById(R.id.btn_save_current));
+        DgUi.hardButton(findViewById(R.id.btn_profiles_setup), true);
+        DgUi.hardButton(findViewById(R.id.session_profiles_manage), true);
+        DgUi.softButton(findViewById(R.id.btn_restore_templates));
+
+        DgTheme.Tokens t = DgTheme.get(this);
+        ((ImageButton) findViewById(R.id.btn_theme)).setImageTintList(
+                android.content.res.ColorStateList.valueOf(t.ink));
+        ((ImageButton) findViewById(R.id.btn_back)).setImageTintList(
+                android.content.res.ColorStateList.valueOf(t.ink));
+        colorText(R.id.profiles_brand_title, t.ink);
+        colorText(R.id.profiles_brand_subtitle, t.muted);
+        colorText(R.id.profiles_section_title, t.ink);
+        colorText(R.id.profiles_count, t.muted);
+        colorText(R.id.profiles_unreadable, t.muted);
+        colorText(R.id.profiles_empty_slots, t.lcdInk);
+        colorText(R.id.profiles_empty_used, t.lcdInk);
+        colorText(R.id.profiles_empty_title, t.lcdInk);
+        colorText(R.id.profiles_empty_hint, t.lcdInk);
+        colorText(R.id.profiles_quick_label, t.muted);
+        colorText(R.id.profiles_empty_note, t.muted);
+        colorText(R.id.permission_title, DgTheme.DANGER);
+        colorText(R.id.permission_body, t.muted);
+        colorText(R.id.session_profiles_summary, t.ink);
+        colorText(R.id.session_profiles_detail, t.muted);
+
+        findViewById(R.id.btn_back).setOnClickListener(v -> finish());
+        findViewById(R.id.btn_theme).setOnClickListener(v -> {
+            int target = DgTheme.isDark(this) ? DgTheme.LIGHT : DgTheme.DARK;
+            DgTheme.setMode(this, target);
+            recreate();
         });
-        findViewById(R.id.btn_new_profile).setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                openEditor(null, null, null);
-            }
-        });
-        findViewById(R.id.btn_save_current).setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                openSaveCurrent();
-            }
-        });
-        findViewById(R.id.btn_restore_templates).setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                // Templates seed exactly once at first initialization; they return
-                // only through this explicit action. Restoration is all-or-nothing:
-                // if it would exceed the profile limit the store inserts nothing.
-                try {
-                    store.restoreStarterTemplates();
-                    Ui.toast(ProfilesActivity.this,
-                            getString(R.string.profiles_restored_toast));
-                    reload();
-                } catch (ProfileLimitException e) {
-                    Ui.toast(ProfilesActivity.this, getString(
-                            R.string.profiles_limit_reached, ProfileStore.MAX_PROFILES));
-                }
-            }
-        });
-        findViewById(R.id.btn_profiles_setup).setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                startActivity(new Intent(ProfilesActivity.this, SetupActivity.class));
-            }
-        });
+        findViewById(R.id.btn_new_profile).setOnClickListener(v ->
+                openEditor(null, null, null));
+        findViewById(R.id.btn_save_current).setOnClickListener(v -> openSaveCurrent());
+        findViewById(R.id.btn_restore_templates).setOnClickListener(v -> restoreTemplates());
+        findViewById(R.id.btn_profiles_setup).setOnClickListener(v ->
+                startActivity(new Intent(this, SetupActivity.class)));
+        findViewById(R.id.session_profiles_manage).setOnClickListener(v ->
+                startActivity(new Intent(this, SessionActivity.class)));
 
         reload();
+    }
+
+    private void colorText(int id, int color) {
+        ((TextView) findViewById(id)).setTextColor(color);
     }
 
     @Override
@@ -200,8 +203,25 @@ public class ProfilesActivity extends Activity {
         permissionCard.setVisibility(
                 DevSettings.hasPermission(this) ? View.GONE : View.VISIBLE);
         List<Profile> profiles = store.listProfiles();
-        countView.setText(getString(R.string.profiles_count, profiles.size()));
+        // Raw rows, including unreadable ones: they still consume capacity.
+        int savedCount = store.countProfiles();
+        countView.setText(getString(R.string.profiles_count,
+                savedCount, ProfileStore.MAX_PROFILES - savedCount));
+
+        int unreadable = Math.max(0, savedCount - profiles.size());
+        if (unreadable > 0) {
+            unreadableView.setVisibility(View.VISIBLE);
+            unreadableView.setText(getResources().getQuantityString(
+                    R.plurals.dg_unreadable_entries, unreadable, unreadable));
+        } else {
+            unreadableView.setVisibility(View.GONE);
+        }
+
+        // The LCD appears when nothing is readable, but its slot count is the raw row
+        // count and damaged rows are disclosed: they are never presented as free.
         emptyCard.setVisibility(profiles.isEmpty() ? View.VISIBLE : View.GONE);
+        profilesEmptyUsed.setText(getString(R.string.dg_slots_used, savedCount));
+        refreshQuickStart(savedCount);
 
         refreshSessionCard();
 
@@ -211,8 +231,112 @@ public class ProfilesActivity extends Activity {
         LayoutInflater inflater = getLayoutInflater();
         for (Profile profile : profiles) {
             View row = inflater.inflate(R.layout.row_profile, listContainer, false);
-            bindRow(row, profile, current, timerBlocked);
+            bindRow(row, profile, current);
             listContainer.addView(row);
+        }
+    }
+
+    /**
+     * Shows the starter panel while any starter is missing, even when other profiles
+     * exist, so templates can be added one by one without leaving Profiles.
+     */
+    private void refreshQuickStart(int savedCount) {
+        List<Profile> templates = ProfileTemplates.starterTemplates(System.currentTimeMillis());
+        boolean anyMissing = false;
+        for (Profile template : templates) {
+            if (!store.nameExists(template.name, null)) {
+                anyMissing = true;
+                break;
+            }
+        }
+        quickPanel.setVisibility(anyMissing ? View.VISIBLE : View.GONE);
+        if (anyMissing) {
+            buildQuickStart(templates, savedCount);
+        }
+    }
+
+    private void buildQuickStart(List<Profile> templates, int savedCount) {
+        quickList.removeAllViews();
+        DgTheme.Tokens t = DgTheme.get(this);
+        boolean limit = savedCount >= ProfileStore.MAX_PROFILES;
+        for (Profile template : templates) {
+            boolean exists = store.nameExists(template.name, null);
+
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
+
+            LinearLayout copy = new LinearLayout(this);
+            copy.setOrientation(LinearLayout.VERTICAL);
+            TextView title = new TextView(this);
+            title.setText(template.name);
+            title.setTextColor(t.ink);
+            title.setTextSize(12);
+            title.setTypeface(DgTypeface.monoBold(this));
+            copy.addView(title);
+            TextView desc = new TextView(this);
+            desc.setText(template.description);
+            desc.setTextColor(t.muted);
+            desc.setTextSize(10);
+            desc.setTypeface(DgTypeface.mono(this));
+            copy.addView(desc);
+            row.addView(copy, new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView add = new TextView(this);
+            add.setTextAppearance(R.style.DgText_HardButton_Small);
+            add.setGravity(android.view.Gravity.CENTER);
+            add.setTag(template.name);
+            if (exists) {
+                add.setText(R.string.dg_template_saved);
+                add.setEnabled(false);
+                add.setAlpha(0.55f);
+                DgUi.softButton(add);
+            } else if (limit) {
+                add.setText(R.string.dg_template_limit);
+                add.setEnabled(false);
+                add.setAlpha(0.55f);
+                DgUi.softButton(add);
+            } else {
+                add.setText(R.string.dg_template_add);
+                DgUi.softButton(add);
+                add.setOnClickListener(v -> addTemplate(template));
+            }
+            LinearLayout.LayoutParams addParams = new LinearLayout.LayoutParams(
+                    Ui.dp(this, 64), Ui.dp(this, 48));
+            addParams.leftMargin = Ui.dp(this, 10);
+            row.addView(add, addParams);
+            quickList.addView(row);
+        }
+    }
+
+    private void addTemplate(Profile template) {
+        try {
+            store.createProfile(template);
+            Ui.toast(this, getString(R.string.profile_saved_toast));
+            reload();
+        } catch (ProfileNameConflictException e) {
+            Ui.toast(this, getString(R.string.profile_name_taken));
+            reload();
+        } catch (ProfileLimitException e) {
+            Ui.toast(this, getString(
+                    R.string.profiles_limit_reached, ProfileStore.MAX_PROFILES));
+        } catch (IllegalArgumentException e) {
+            Ui.toast(this, getString(R.string.profile_name_empty));
+        }
+    }
+
+    private void restoreTemplates() {
+        // Templates seed exactly once at first initialization; they return only
+        // through this explicit action. Restoration is all-or-nothing.
+        try {
+            store.restoreStarterTemplates();
+            Ui.toast(this, getString(R.string.profiles_restored_toast));
+            reload();
+        } catch (ProfileLimitException e) {
+            Ui.toast(this, getString(
+                    R.string.profiles_limit_reached, ProfileStore.MAX_PROFILES));
         }
     }
 
@@ -241,8 +365,6 @@ public class ProfilesActivity extends Activity {
      */
     private void refreshSessionCard() {
         final int generation = ++sessionCardGeneration;
-        timerBlocked = true;
-        applyTimerVisibility();
         boolean queued = SessionUi.submit(() -> {
             SessionCardData loaded;
             try {
@@ -287,7 +409,6 @@ public class ProfilesActivity extends Activity {
         if (generation != sessionCardGeneration || isFinishing() || isDestroyed()) {
             return;
         }
-        timerBlocked = data.blocked || data.failed;
         if (!data.blocked && !data.failed) {
             sessionCardView.setVisibility(View.GONE);
         } else {
@@ -303,31 +424,17 @@ public class ProfilesActivity extends Activity {
             } else if (data.status == SessionStatus.ACTIVE) {
                 sessionSummaryView.setText(getString(R.string.session_dashboard_remaining,
                         data.profileName, SessionUi.formatRemaining(data.remainingMsValue)));
-                sessionDetailView.setText(getString(R.string.session_profiles_blocked_active)
-                        + " " + getString(modeTextRes(data.modeDisplay)));
+                sessionDetailView.setText(getString(R.string.session_profiles_blocked_active,
+                        getString(modeTextRes(data.modeDisplay))));
             } else if (data.status == SessionStatus.ACTIVE_PARTIAL) {
                 sessionSummaryView.setText(getString(R.string.session_dashboard_active_partial,
                         data.profileName, SessionUi.formatRemaining(data.remainingMsValue)));
-                sessionDetailView.setText(getString(R.string.session_profiles_blocked_active)
-                        + " " + getString(modeTextRes(data.modeDisplay)));
+                sessionDetailView.setText(getString(R.string.session_profiles_blocked_active,
+                        getString(modeTextRes(data.modeDisplay))));
             } else {
                 sessionSummaryView.setText(getString(R.string.session_dashboard_attention,
                         data.profileName));
                 sessionDetailView.setText(R.string.session_profiles_blocked_review);
-            }
-        }
-        applyTimerVisibility();
-    }
-
-    private void applyTimerVisibility() {
-        if (listContainer == null) {
-            return;
-        }
-        for (int i = 0; i < listContainer.getChildCount(); i++) {
-            View timer = listContainer.getChildAt(i)
-                    .findViewById(R.id.profile_action_timer);
-            if (timer != null) {
-                timer.setVisibility(timerBlocked ? View.GONE : View.VISIBLE);
             }
         }
     }
@@ -350,7 +457,8 @@ public class ProfilesActivity extends Activity {
     }
 
     private void bindRow(
-            View row, Profile profile, Map<SettingId, SettingValue> current, boolean timerBlocked) {
+            View row, Profile profile, Map<SettingId, SettingValue> current) {
+        DgUi.panel(row);
         TextView name = row.findViewById(R.id.profile_name);
         TextView state = row.findViewById(R.id.profile_state);
         TextView description = row.findViewById(R.id.profile_description);
@@ -361,12 +469,10 @@ public class ProfilesActivity extends Activity {
         int sdk = Build.VERSION.SDK_INT;
         ConfigDiff.MatchState matchState = ConfigDiff.matchState(
                 profile.config, current, sdk, EnvironmentController.engineSupported());
-        state.setText(ProfileUi.stateLabel(this, matchState));
-        state.setTextColor(getColor(matchState == ConfigDiff.MatchState.APPLIED
-                ? R.color.accent_ink
-                : matchState == ConfigDiff.MatchState.CUSTOM
-                        ? R.color.text_secondary
-                        : R.color.warn_ink));
+        state.setText(shortStateLabel(matchState));
+        int statusColor = statusColor(matchState);
+        state.setTextColor(DgTheme.get(this).ink);
+        DgUi.led(row.findViewById(R.id.profile_led), statusColor);
 
         if (profile.description.isEmpty()) {
             description.setVisibility(View.GONE);
@@ -376,43 +482,54 @@ public class ProfilesActivity extends Activity {
         }
         detail.setText(detailText(profile, current, matchState));
 
-        row.findViewById(R.id.profile_action_apply).setOnClickListener(
-                new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        showApplyPreview(profile);
-                    }
-                });
-        row.findViewById(R.id.profile_action_timer).setVisibility(
-                timerBlocked ? View.GONE : View.VISIBLE);
-        row.findViewById(R.id.profile_action_timer).setOnClickListener(
-                new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        showSessionStartDialog(profile);
-                    }
-                });
-        row.findViewById(R.id.profile_action_edit).setOnClickListener(
-                new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        openEditor(profile.id, null, null);
-                    }
-                });
-        row.findViewById(R.id.profile_action_duplicate).setOnClickListener(
-                new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        showDuplicateDialog(profile);
-                    }
-                });
-        row.findViewById(R.id.profile_action_delete).setOnClickListener(
-                new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        showDeleteConfirm(profile);
-                    }
-                });
+        GridLayout actions = row.findViewById(R.id.profile_actions);
+        boolean twoColumns = getResources().getConfiguration().screenWidthDp < 390
+                || getResources().getConfiguration().fontScale > 1.15f;
+        actions.setColumnCount(twoColumns ? 2 : 4);
+
+        TextView apply = row.findViewById(R.id.profile_action_apply);
+        TextView edit = row.findViewById(R.id.profile_action_edit);
+        TextView duplicate = row.findViewById(R.id.profile_action_duplicate);
+        TextView delete = row.findViewById(R.id.profile_action_delete);
+        DgUi.hardButton(apply, false);
+        DgUi.softButton(edit);
+        DgUi.softButton(duplicate);
+        DgUi.softButton(delete);
+        delete.setTextColor(DgTheme.accentText(this));
+
+        apply.setOnClickListener(v -> showApplyPreview(profile));
+        edit.setOnClickListener(v -> openEditor(profile.id, null, null));
+        duplicate.setOnClickListener(v -> showDuplicateDialog(profile));
+        delete.setOnClickListener(v -> showDeleteConfirm(profile));
+    }
+
+    private String shortStateLabel(ConfigDiff.MatchState state) {
+        switch (state) {
+            case APPLIED:
+                return getString(R.string.dg_state_applied);
+            case PARTIALLY_APPLIED:
+                return getString(R.string.dg_state_partial);
+            case UNSUPPORTED:
+                return getString(R.string.dg_state_unsupported);
+            case CUSTOM:
+            default:
+                return getString(R.string.dg_state_custom);
+        }
+    }
+
+    private int statusColor(ConfigDiff.MatchState state) {
+        DgTheme.Tokens t = DgTheme.get(this);
+        switch (state) {
+            case APPLIED:
+                return DgTheme.ACCENT;
+            case PARTIALLY_APPLIED:
+                return DgTheme.WARN;
+            case UNSUPPORTED:
+                return DgTheme.DANGER;
+            case CUSTOM:
+            default:
+                return t.muted;
+        }
     }
 
     private String detailText(
@@ -509,10 +626,16 @@ public class ProfilesActivity extends Activity {
         Map<SettingId, SettingValue> current =
                 EnvironmentController.readCurrent(gateway).values();
         List<ConfigDiff.Entry> diff = ConfigDiff.diff(profile.config, current);
-        LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        int padding = Ui.dp(this, 20);
-        content.setPadding(padding, padding, padding, padding);
+
+        View content = getLayoutInflater().inflate(R.layout.dialog_apply_profile,
+                new FrameLayout(this), false);
+        content.setBackground(new PanelDrawable(this, false));
+        DgTheme.Tokens t = DgTheme.get(this);
+        tintAllText(content, t.ink);
+
+        ((TextView) content.findViewById(R.id.apply_profile_name)).setText(profile.name);
+        TextView review = content.findViewById(R.id.apply_review);
+        LinearLayout lines = content.findViewById(R.id.apply_diff_container);
         boolean anyRequested = false;
         for (ConfigDiff.Entry entry : diff) {
             if (entry.requested == null) {
@@ -521,28 +644,45 @@ public class ProfilesActivity extends Activity {
             anyRequested = true;
             TextView line = new TextView(this);
             line.setText(ProfileUi.previewLine(this, entry, Build.VERSION.SDK_INT));
-            line.setTextColor(getColor(R.color.text_primary));
-            line.setTextSize(14);
+            line.setTypeface(DgTypeface.mono(this));
+            line.setTextSize(12);
             line.setPadding(0, Ui.dp(this, 3), 0, Ui.dp(this, 3));
-            content.addView(line);
+            switch (entry.state) {
+                case WILL_CHANGE:
+                    line.setTextColor(t.ink);
+                    break;
+                case CURRENT_UNKNOWN:
+                    line.setTextColor(DgTheme.DANGER);
+                    break;
+                case ALREADY_MATCHES:
+                default:
+                    line.setTextColor(t.muted);
+                    break;
+            }
+            lines.addView(line);
         }
         if (!anyRequested) {
             TextView line = new TextView(this);
             line.setText(R.string.preview_nothing_requested);
-            line.setTextColor(getColor(R.color.text_primary));
-            line.setTextSize(14);
-            content.addView(line);
+            line.setTextColor(t.muted);
+            line.setTypeface(DgTypeface.mono(this));
+            line.setTextSize(12);
+            lines.addView(line);
         }
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(content);
+        if (review != null) {
+            review.setTextColor(t.muted);
+        }
 
-        new AlertDialog.Builder(this, R.style.AppTheme_Dialog)
-                .setTitle(profile.name)
-                .setView(scroll)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.profile_apply_confirm,
-                        (dialog, which) -> applyProfile(profile))
-                .show();
+        TextView cancel = content.findViewById(R.id.apply_cancel);
+        TextView confirm = content.findViewById(R.id.apply_confirm);
+        DgUi.softButton(cancel);
+        DgUi.hardButton(confirm, false);
+        Dialog dialog = DgOverlay.show(this, content);
+        cancel.setOnClickListener(v -> dialog.dismiss());
+        confirm.setOnClickListener(v -> {
+            dialog.dismiss();
+            applyProfile(profile);
+        });
     }
 
     private void applyProfile(Profile profile) {
@@ -550,38 +690,146 @@ public class ProfilesActivity extends Activity {
                 gateway, profile.config, Build.VERSION.SDK_INT);
         RefreshCenter.refreshAll(this);
         reload();
-        if (result.status == OperationResult.Status.SUCCESS) {
-            if (profile.config.requestedIds().isEmpty()) {
-                Ui.toast(this, getString(R.string.profiles_apply_no_changes));
-            } else {
-                Ui.toast(this, getString(R.string.profile_apply_success));
-            }
-            return;
-        }
         showResultDialog(profile, result);
     }
 
     private void showResultDialog(Profile profile, OperationResult result) {
-        StringBuilder body = new StringBuilder();
-        body.append(getString(
-                result.status == OperationResult.Status.PARTIAL
-                        ? R.string.profile_apply_partial
-                        : R.string.profile_apply_failure,
-                profile.name));
+        View content = getLayoutInflater().inflate(R.layout.dialog_apply_result,
+                new FrameLayout(this), false);
+        content.setBackground(new PanelDrawable(this, false));
+        DgTheme.Tokens t = DgTheme.get(this);
+        tintAllText(content, t.ink);
+
+        int titleRes = result.status == OperationResult.Status.SUCCESS
+                ? R.string.dg_apply_result_applied
+                : result.status == OperationResult.Status.PARTIAL
+                        ? R.string.dg_apply_result_partial
+                        : R.string.dg_apply_result_failed;
+        ((TextView) content.findViewById(R.id.result_title)).setText(titleRes);
+        ((TextView) content.findViewById(R.id.result_profile_name)).setText(profile.name);
+
+        DgUi.led(content.findViewById(R.id.result_led),
+                result.status == OperationResult.Status.SUCCESS
+                        ? DgTheme.ACCENT
+                        : result.status == OperationResult.Status.PARTIAL
+                                ? DgTheme.WARN
+                                : DgTheme.DANGER);
+
+        LinearLayout lcd = content.findViewById(R.id.result_lcd);
+        DgUi.lcd(lcd);
+        LinearLayout lines = content.findViewById(R.id.result_lines_container);
+        int total = 0;
+        int applied = 0;
+        int matched = 0;
         for (OperationResult.SettingResult setting : result.settings) {
-            if (setting.requested == null || setting.isSatisfied()) {
+            if (setting.requested == null) {
                 continue;
             }
-            body.append('\n');
-            body.append(ProfileUi.label(this, setting.id));
-            body.append(": ");
-            body.append(ProfileUi.reasonText(this, setting.reason));
+            total++;
+            if (setting.status == OperationResult.SettingStatus.APPLIED) {
+                applied++;
+            } else if (setting.status == OperationResult.SettingStatus.ALREADY_MATCHES) {
+                matched++;
+            }
+            addResultLine(lines, setting, t);
         }
-        new AlertDialog.Builder(this, R.style.AppTheme_Dialog)
-                .setTitle(R.string.profile_apply_result_title)
-                .setMessage(body.toString())
-                .setPositiveButton(android.R.string.ok, null)
-                .show();
+
+        content.findViewById(R.id.result_divider).setBackgroundColor(
+                (t.lcdInk & 0x00FFFFFF) | 0x55000000);
+        TextView summary = content.findViewById(R.id.result_summary);
+        summary.setText(getString(R.string.dg_apply_summary, applied, matched, total));
+        summary.setTextColor(t.lcdInk);
+
+        TextView note = content.findViewById(R.id.result_note);
+        note.setText(result.status == OperationResult.Status.SUCCESS
+                ? R.string.dg_result_note_success : R.string.dg_result_note_partial);
+        note.setTextColor(t.muted);
+
+        TextView done = content.findViewById(R.id.result_done);
+        DgUi.hardButton(done, false);
+        Dialog dialog = DgOverlay.show(this, content);
+        done.setOnClickListener(v -> dialog.dismiss());
+    }
+
+    private void addResultLine(
+            LinearLayout container, OperationResult.SettingResult setting, DgTheme.Tokens t) {
+        LinearLayout block = new LinearLayout(this);
+        block.setOrientation(LinearLayout.VERTICAL);
+        block.setPadding(Ui.dp(this, 5), Ui.dp(this, 2), Ui.dp(this, 5), Ui.dp(this, 2));
+
+        LinearLayout line = new LinearLayout(this);
+        line.setOrientation(LinearLayout.HORIZONTAL);
+        TextView left = new TextView(this);
+        left.setTypeface(DgTypeface.lcd(this));
+        left.setTextSize(20);
+        left.setText(getString(R.string.dg_result_line,
+                ProfileUi.label(this, setting.id),
+                ProfileUi.formatValue(this, setting.requested)));
+        TextView right = new TextView(this);
+        right.setTypeface(DgTypeface.lcd(this));
+        right.setTextSize(20);
+        right.setGravity(android.view.Gravity.END);
+        right.setText(resultStatusText(setting.status));
+        LinearLayout.LayoutParams leftParams = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        line.addView(left, leftParams);
+        line.addView(right);
+
+        boolean failed = setting.status == OperationResult.SettingStatus.FAILED
+                || setting.status == OperationResult.SettingStatus.UNSUPPORTED
+                || setting.status == OperationResult.SettingStatus.SKIPPED_INVALID;
+        int ink = failed ? t.lcd : t.lcdInk;
+        left.setTextColor(ink);
+        right.setTextColor(ink);
+        if (failed) {
+            android.graphics.drawable.GradientDrawable invert =
+                    new android.graphics.drawable.GradientDrawable();
+            invert.setColor(t.lcdInk);
+            invert.setCornerRadius(DgTheme.dp(this, 2));
+            block.setBackground(invert);
+        }
+        block.addView(line);
+
+        if (failed) {
+            // The observed read-back, not a claim that the old value survived.
+            TextView observed = new TextView(this);
+            observed.setTypeface(DgTypeface.mono(this));
+            observed.setTextSize(10);
+            observed.setText(ProfileUi.failureDetail(this, setting.reason, setting.after));
+            observed.setTextColor(t.lcd);
+            block.addView(observed);
+        }
+        container.addView(block);
+    }
+
+    private int resultStatusText(OperationResult.SettingStatus status) {
+        switch (status) {
+            case APPLIED:
+                return R.string.dg_result_status_ok;
+            case ALREADY_MATCHES:
+                return R.string.dg_result_status_already;
+            case UNSUPPORTED:
+                return R.string.dg_result_status_unsupported;
+            case FAILED:
+                return R.string.dg_result_status_failed;
+            case SKIPPED_INVALID:
+                return R.string.dg_result_status_skipped;
+            case NOT_REQUESTED:
+            default:
+                return R.string.dg_result_status_skipped;
+        }
+    }
+
+    private void tintAllText(View view, int color) {
+        if (view instanceof TextView) {
+            ((TextView) view).setTextColor(color);
+        }
+        if (view instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                tintAllText(group.getChildAt(i), color);
+            }
+        }
     }
 
     private void showDuplicateDialog(Profile profile) {
@@ -642,231 +890,4 @@ public class ProfilesActivity extends Activity {
                 .show();
     }
 
-    // ------------------------------------------------------------ timed sessions
-
-    private void showSessionStartDialog(Profile profile) {
-        if (!DevSettings.hasPermission(this)) {
-            new AlertDialog.Builder(this, R.style.AppTheme_Dialog)
-                    .setTitle(R.string.setup_required)
-                    .setMessage(R.string.setup_required_body)
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .setPositiveButton(R.string.action_setup,
-                            (dialog, which) -> startActivity(
-                                    new Intent(ProfilesActivity.this, SetupActivity.class)))
-                    .show();
-            return;
-        }
-
-        View content = getLayoutInflater().inflate(R.layout.dialog_session_start, null);
-        sessionDialogContent = content;
-        ((TextView) content.findViewById(R.id.session_dialog_profile_name))
-                .setText(profile.name);
-        sessionDurationGroup = content.findViewById(R.id.session_duration_group);
-        sessionSchedulingGroup = content.findViewById(R.id.session_scheduling_group);
-        sessionCustomDuration = content.findViewById(R.id.session_duration_custom_minutes);
-        sessionExactWarning = content.findViewById(R.id.session_exact_warning);
-        sessionOpenExact = content.findViewById(R.id.session_open_exact_settings);
-        sessionInexactDisclosure = content.findViewById(R.id.session_inexact_disclosure);
-        sessionDurationError = content.findViewById(R.id.session_duration_error);
-        sessionStartButton = content.findViewById(R.id.session_start_confirm);
-
-        sessionDurationGroup.setOnCheckedChangeListener((group, checkedId) -> {
-            sessionCustomDuration.setEnabled(checkedId == R.id.session_dur_custom);
-            sessionDurationError.setVisibility(View.GONE);
-            if (checkedId == R.id.session_dur_custom) {
-                sessionCustomDuration.requestFocus();
-            }
-        });
-        sessionSchedulingGroup.setOnCheckedChangeListener((group, checkedId) ->
-                refreshSessionDialogState());
-        sessionOpenExact.setOnClickListener(v -> openExactAlarmSettings());
-        content.findViewById(R.id.session_dialog_cancel).setOnClickListener(v -> {
-            if (sessionDialog != null) {
-                sessionDialog.dismiss();
-            }
-        });
-        sessionStartButton.setOnClickListener(v -> onSessionStartClicked(profile));
-
-        sessionDialog = Ui.dialog(this).setView(content).create();
-        refreshSessionDialogState();
-        sessionDialog.show();
-    }
-
-    private void refreshSessionDialogState() {
-        if (sessionSchedulingGroup == null) {
-            return;
-        }
-        boolean exactChosen =
-                sessionSchedulingGroup.getCheckedRadioButtonId() == R.id.session_sched_exact;
-        boolean exactBlocked = exactChosen && !SessionUi.canScheduleExactAlarms(this);
-        sessionExactWarning.setVisibility(exactBlocked ? View.VISIBLE : View.GONE);
-        sessionOpenExact.setVisibility(exactBlocked ? View.VISIBLE : View.GONE);
-        sessionInexactDisclosure.setVisibility(
-                !exactChosen || exactBlocked ? View.VISIBLE : View.GONE);
-        sessionStartButton.setEnabled(!exactBlocked);
-        sessionStartButton.setAlpha(exactBlocked ? 0.5f : 1f);
-    }
-
-    private void openExactAlarmSettings() {
-        Uri packageUri = Uri.parse("package:" + getPackageName());
-        try {
-            startActivityForResult(
-                    new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, packageUri),
-                    REQUEST_EXACT_ALARM);
-        } catch (ActivityNotFoundException e) {
-            try {
-                startActivityForResult(
-                        new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri),
-                        REQUEST_EXACT_ALARM);
-            } catch (ActivityNotFoundException ignored) {
-                // No settings surface on this device; the exact choice stays blocked.
-            }
-        }
-    }
-
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQUEST_EXACT_ALARM
-                && sessionDialog != null && sessionDialog.isShowing()) {
-            // Returning from Settings never starts a session by itself; the user
-            // presses Start again with the now-current exact-alarm availability.
-            refreshSessionDialogState();
-        }
-    }
-
-    private void onSessionStartClicked(Profile profile) {
-        if (sessionStartInFlight) {
-            return;
-        }
-        boolean custom =
-                sessionDurationGroup.getCheckedRadioButtonId() == R.id.session_dur_custom;
-        long presetMinutes = 15L;
-        if (!custom) {
-            View checked = sessionDialogContent.findViewById(
-                    sessionDurationGroup.getCheckedRadioButtonId());
-            if (checked != null && checked.getTag() != null) {
-                presetMinutes = Long.parseLong(checked.getTag().toString());
-            }
-        }
-        long durationMs = SessionUi.parseDurationMs(
-                custom, presetMinutes, sessionCustomDuration.getText().toString());
-        if (durationMs < 0) {
-            sessionDurationError.setVisibility(View.VISIBLE);
-            return;
-        }
-        boolean exact =
-                sessionSchedulingGroup.getCheckedRadioButtonId() == R.id.session_sched_exact;
-        SchedulingMode mode = exact ? SchedulingMode.EXACT : SchedulingMode.INEXACT;
-        if (sessionDialog != null) {
-            sessionDialog.dismiss();
-            sessionDialog = null;
-        }
-        startSessionInBackground(profile, durationMs, mode);
-    }
-
-    private void startSessionInBackground(Profile profile, long durationMs, SchedulingMode mode) {
-        sessionStartInFlight = true;
-        boolean queued = SessionUi.submit(() -> {
-            Session started = null;
-            RuntimeException failure = null;
-            SessionController controller = SessionRuntime.controller(this);
-            try {
-                started = controller.startSession(profile, durationMs, mode);
-            } catch (RuntimeException e) {
-                failure = e;
-            } finally {
-                controller.close();
-            }
-            final Session startedSession = started;
-            final RuntimeException error = failure;
-            runOnUiThread(() -> {
-                sessionStartInFlight = false;
-                if (error == null) {
-                    onSessionStarted(startedSession);
-                } else if (error instanceof SessionConflictException) {
-                    showSessionConflictDialog();
-                } else if (error instanceof SessionController.UnknownOriginalValueException) {
-                    showStartFailure(getString(R.string.session_start_unknown_original,
-                            ProfileUi.label(this,
-                                    ((SessionController.UnknownOriginalValueException) error)
-                                            .settingId)));
-                } else if (error instanceof SessionController.SessionDriftException) {
-                    showStartFailure(getString(R.string.session_start_drift));
-                } else if (error instanceof SessionController.SessionSchedulingException) {
-                    showStartFailure(getString(R.string.session_start_scheduling_failed));
-                } else {
-                    showStartFailure(error.getMessage());
-                }
-            });
-        });
-        if (!queued) {
-            sessionStartInFlight = false;
-            showStartFailure(getString(R.string.session_op_failed));
-        }
-    }
-
-    private void onSessionStarted(Session session) {
-        RefreshCenter.refreshAll(this);
-        reload();
-        Ui.toast(this, getString(R.string.session_started_toast));
-        maybeRequestNotificationPermission();
-        startActivity(new Intent(this, SessionActivity.class));
-    }
-
-    private void showStartFailure(String message) {
-        new AlertDialog.Builder(this, R.style.AppTheme_Dialog)
-                .setTitle(R.string.session_start_failed_title)
-                .setMessage(message)
-                .setPositiveButton(android.R.string.ok, null)
-                .show();
-    }
-
-    private void showSessionConflictDialog() {
-        new AlertDialog.Builder(this, R.style.AppTheme_Dialog)
-                .setTitle(R.string.session_start_conflict_title)
-                .setMessage(R.string.session_start_conflict_body)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.session_open_action,
-                        (dialog, which) -> startActivity(
-                                new Intent(ProfilesActivity.this, SessionActivity.class)))
-                .show();
-    }
-
-    /**
-     * Contextual, once-only notification explanation shown before the system request:
-     * the user explicitly enables session alerts or chooses Not now. Denial (either
-     * choice) changes nothing about session creation, scheduling, or recovery.
-     */
-    private void maybeRequestNotificationPermission() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            return;
-        }
-        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                == PackageManager.PERMISSION_GRANTED) {
-            return;
-        }
-        if (SessionUi.notificationPermissionAsked(this)) {
-            return;
-        }
-        new AlertDialog.Builder(this, R.style.AppTheme_Dialog)
-                .setTitle(R.string.session_notif_rationale_title)
-                .setMessage(R.string.session_notif_rationale_body)
-                .setNegativeButton(R.string.session_notif_not_now,
-                        (dialog, which) -> SessionUi.markNotificationPermissionAsked(this))
-                .setPositiveButton(R.string.session_notif_enable,
-                        (dialog, which) -> requestPermissions(
-                                new String[]{Manifest.permission.POST_NOTIFICATIONS},
-                                REQUEST_NOTIFICATIONS))
-                .show();
-    }
-
-    @Override
-    public void onRequestPermissionsResult(
-            int requestCode, String[] permissions, int[] grantResults) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == REQUEST_NOTIFICATIONS) {
-            SessionUi.markNotificationPermissionAsked(this);
-        }
-    }
 }
