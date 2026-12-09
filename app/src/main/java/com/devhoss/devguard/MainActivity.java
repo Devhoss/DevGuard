@@ -43,7 +43,6 @@ import com.devhoss.devguard.sessions.SessionActivity;
 import com.devhoss.devguard.sessions.SessionConflictException;
 import com.devhoss.devguard.sessions.SessionController;
 import com.devhoss.devguard.sessions.SessionRuntime;
-import com.devhoss.devguard.sessions.SessionStatus;
 import com.devhoss.devguard.sessions.SessionUi;
 import com.devhoss.devguard.ui.DgOverlay;
 import com.devhoss.devguard.ui.DgTheme;
@@ -399,6 +398,7 @@ public class MainActivity extends Activity {
         boolean queued = SessionUi.submit(() -> {
             boolean active = false;
             boolean attention = false;
+            SessionUi.DisplayState display = null;
             String remaining = null;
             String profile = null;
             float remainingMinutes = 0f;
@@ -413,15 +413,17 @@ public class MainActivity extends Activity {
                         Session session = store.getSession(blockingId);
                         if (session == null) {
                             attention = true;
-                        } else if (session.status == SessionStatus.ACTIVE
-                                || session.status == SessionStatus.ACTIVE_PARTIAL) {
-                            long ms = controller.remainingMs(session);
-                            remaining = SessionUi.formatRemaining(ms);
-                            remainingMinutes = ms / 60000f;
-                            profile = session.profileName;
                         } else {
-                            attention = true;
+                            long ms = controller.remainingMs(session);
+                            display = SessionUi.displayState(session.status, ms);
                             profile = session.profileName;
+                            if (display == SessionUi.DisplayState.RUNNING) {
+                                remaining = SessionUi.formatRemaining(ms);
+                                remainingMinutes = ms / 60000f;
+                            } else if (display != SessionUi.DisplayState.EXPIRED_PENDING
+                                    && display != SessionUi.DisplayState.RESTORING) {
+                                attention = true;
+                            }
                         }
                     }
                 } finally {
@@ -435,22 +437,25 @@ public class MainActivity extends Activity {
             }
             final boolean isActive = active;
             final boolean needsAttention = attention;
+            final SessionUi.DisplayState displayState = display;
             final String remainingText = remaining;
             final String profileName = profile;
             final float minutes = remainingMinutes;
             runOnUiThread(() -> {
                 if (!isFinishing()) {
-                    applySessionState(isActive, needsAttention, remainingText, profileName, minutes);
+                    applySessionState(
+                            isActive, needsAttention, displayState, remainingText, profileName, minutes);
                 }
             });
         });
         if (!queued) {
-            applySessionState(true, true, null, null, 0f);
+            applySessionState(true, true, null, null, null, 0f);
         }
     }
 
     private void applySessionState(
-            boolean active, boolean attention, String remaining, String profile, float minutes) {
+            boolean active, boolean attention, SessionUi.DisplayState display,
+            String remaining, String profile, float minutes) {
         if (isFinishing()) {
             return;
         }
@@ -475,6 +480,27 @@ public class MainActivity extends Activity {
             timerHint.setText(R.string.dg_timer_attention);
             homeDial.setDetent(0, false);
             homeDial.setContentDescription(getString(R.string.dg_timer_attention));
+            updatePrimaryAction();
+            return;
+        }
+
+        // The countdown is over but restoration has not been verified: never show this
+        // as a running or completed session.
+        if (display == SessionUi.DisplayState.EXPIRED_PENDING) {
+            lcdTimerState.setText(R.string.dg_lcd_timer_expired);
+            timerValue.setText(R.string.dg_timer_pending);
+            timerHint.setText(R.string.dg_timer_hint_pending);
+            homeDial.setDetent(0, false);
+            homeDial.setContentDescription(getString(R.string.dg_timer_expired_desc));
+            updatePrimaryAction();
+            return;
+        }
+        if (display == SessionUi.DisplayState.RESTORING) {
+            lcdTimerState.setText(R.string.dg_lcd_timer_restoring);
+            timerValue.setText(R.string.dg_timer_restoring);
+            timerHint.setText(R.string.dg_timer_hint_restoring);
+            homeDial.setDetent(0, false);
+            homeDial.setContentDescription(getString(R.string.dg_timer_restoring_desc));
             updatePrimaryAction();
             return;
         }

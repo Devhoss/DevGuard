@@ -656,6 +656,114 @@ public class SessionControllerTest {
     }
 
     @Test
+    public void expiredActiveSessionShowsPendingUntilAlarmRestores() {
+        Profile profile = profile("Temp", config(
+                SettingId.WINDOW_ANIMATION_SCALE, 0.5f));
+        Session started = controller.startSession(
+                profile, 15L * 60_000L, SchedulingMode.EXACT);
+        assertEquals(SessionUi.DisplayState.RUNNING,
+                SessionUi.displayState(started.status, controller.remainingMs(started)));
+
+        advancePastDeadline(started);
+
+        // Deadline passed, alarm not delivered yet: still non-terminal, payload intact.
+        Session pending = store.getSession(started.id);
+        assertEquals(SessionStatus.ACTIVE, pending.status);
+        assertTrue(controller.remainingMs(pending) <= 0);
+        assertEquals(SessionUi.DisplayState.EXPIRED_PENDING,
+                SessionUi.displayState(pending.status, controller.remainingMs(pending)));
+        assertNotNull("recovery payload must survive until verified restore", pending.recovery);
+        assertEquals(0.5f,
+                gateway.values.get(SettingId.WINDOW_ANIMATION_SCALE).asFloat(), 0.0f);
+        assertTrue(scheduler.recoveryCalls.stream().noneMatch(s -> s.id.equals(started.id)));
+
+        // The delayed (inexact) expiry alarm finally arrives.
+        controller.handleAlarmDelivery(
+                started.id, pending.alarmGeneration, pending.endsAtWallMs, false);
+
+        Session done = store.getSession(started.id);
+        assertEquals(SessionStatus.COMPLETED, done.status);
+        assertEquals(SessionUi.DisplayState.COMPLETED,
+                SessionUi.displayState(done.status, controller.remainingMs(done)));
+        assertNull(done.recovery);
+        assertEquals(1.0f,
+                gateway.values.get(SettingId.WINDOW_ANIMATION_SCALE).asFloat(), 0.0f);
+        assertNull(store.findBlockingSessionId());
+    }
+
+    @Test
+    public void foregroundResumeReconcilesOverdueSessionBeforeAlarmDelivery() {
+        Profile profile = profile("Temp", config(
+                SettingId.WINDOW_ANIMATION_SCALE, 0.5f));
+        Session started = controller.startSession(
+                profile, 15L * 60_000L, SchedulingMode.EXACT);
+        advancePastDeadline(started);
+
+        freshController().reconcileOnLaunch();
+
+        Session done = store.getSession(started.id);
+        assertEquals(SessionStatus.COMPLETED, done.status);
+        assertNull(done.recovery);
+        assertEquals(1.0f,
+                gateway.values.get(SettingId.WINDOW_ANIMATION_SCALE).asFloat(), 0.0f);
+        assertNull(store.findBlockingSessionId());
+    }
+
+    @Test
+    public void pendingRestoreFailureKeepsAttentionStateAndPayload() {
+        Profile profile = profile("Temp", config(
+                SettingId.WINDOW_ANIMATION_SCALE, 0.5f));
+        Session started = controller.startSession(
+                profile, 15L * 60_000L, SchedulingMode.EXACT);
+        advancePastDeadline(started);
+        gateway.permitted = false;
+
+        Session failed = controller.restoreSession(started.id);
+
+        assertEquals(SessionStatus.RESTORE_FAILED, failed.status);
+        assertEquals(SessionUi.DisplayState.ATTENTION,
+                SessionUi.displayState(failed.status, controller.remainingMs(failed)));
+        assertNotNull(failed.recovery);
+        assertEquals(started.id, store.findBlockingSessionId());
+        assertEquals(0.5f,
+                gateway.values.get(SettingId.WINDOW_ANIMATION_SCALE).asFloat(), 0.0f);
+    }
+
+    @Test
+    public void repeatedReconciliationDoesNotClearUnresolvedObligation() {
+        Profile profile = profile("Temp", config(
+                SettingId.WINDOW_ANIMATION_SCALE, 0.5f));
+        Session started = controller.startSession(
+                profile, 15L * 60_000L, SchedulingMode.EXACT);
+        gateway.values.put(SettingId.WINDOW_ANIMATION_SCALE, SettingValue.ofFloat(0.9f));
+        advancePastDeadline(started);
+
+        Session settled = controller.restoreSession(started.id);
+        assertEquals(SessionStatus.COMPLETED_WITH_CONFLICTS, settled.status);
+        assertNotNull(settled.recovery);
+        assertEquals(started.id, store.findBlockingSessionId());
+        long restoreOperations = store.listWrites(started.id).stream()
+                .filter(w -> w.operation == WriteOperation.RESTORE)
+                .map(w -> w.operationId)
+                .distinct()
+                .count();
+
+        freshController().reconcileOnLaunch();
+        freshController().reconcileOnLaunch();
+
+        Session again = store.getSession(started.id);
+        assertEquals(SessionStatus.COMPLETED_WITH_CONFLICTS, again.status);
+        assertNotNull("unresolved recovery payload must not be cleared", again.recovery);
+        assertEquals(started.id, store.findBlockingSessionId());
+        assertEquals("reconciliation must not start a second restore", restoreOperations,
+                store.listWrites(started.id).stream()
+                        .filter(w -> w.operation == WriteOperation.RESTORE)
+                        .map(w -> w.operationId)
+                        .distinct()
+                        .count());
+    }
+
+    @Test
     public void recoveryEntriesListConflictWithOriginalAndAllowedActions() {
         Profile profile = profile("Temp", config(
                 SettingId.DEVELOPER_OPTIONS, true,

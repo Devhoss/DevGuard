@@ -253,6 +253,38 @@ public class SessionActivityTest {
     }
 
     @Test
+    public void overdueActiveSessionNeverShowsCompletionBeforeVerifiedRestore() {
+        Profile profile = Profile.createNew("Temp", "", profileConfig());
+        Session started = controller.startSession(profile, 2_000L, SchedulingMode.EXACT);
+        SessionActivity activity = launch().get();
+
+        // Let the on-screen countdown run past zero; restoration has not run yet.
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3));
+
+        assertEquals(SessionStatus.ACTIVE, store.getSession(started.id).status);
+        assertEquals("0:00", ((TextView) activity.findViewById(R.id.session_remaining))
+                .getText().toString());
+        assertEquals(activity.getString(R.string.session_status_expired),
+                ((TextView) activity.findViewById(R.id.session_status_title))
+                        .getText().toString());
+        assertEquals(activity.getString(R.string.dg_session_timer_pending),
+                ((TextView) activity.findViewById(R.id.session_timer_value))
+                        .getText().toString());
+        assertEquals(View.VISIBLE,
+                activity.findViewById(R.id.session_detail).getVisibility());
+
+        // The delayed expiry alarm finally arrives: restore is verified first.
+        Session before = store.getSession(started.id);
+        controller.handleAlarmDelivery(
+                started.id, before.alarmGeneration, before.endsAtWallMs, false);
+        assertEquals(SessionStatus.COMPLETED, store.getSession(started.id).status);
+
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(16));
+        assertEquals(View.VISIBLE,
+                activity.findViewById(R.id.session_empty_card).getVisibility());
+    }
+
+    @Test
     public void restoreOriginalCancelLeavesValueAndObligation() {
         Session started = startConflictSession();
         SessionActivity activity = launch().get();

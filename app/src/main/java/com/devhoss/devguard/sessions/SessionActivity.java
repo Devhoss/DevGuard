@@ -98,7 +98,14 @@ public class SessionActivity extends Activity {
                     && remainingView.getVisibility() == View.VISIBLE) {
                 long remaining = anchorRemainingMs
                         - (SystemClock.elapsedRealtime() - anchorElapsedRealtime);
-                updateCountdown(remaining);
+                if (SessionUi.displayState(cachedSession.status, remaining)
+                        == SessionUi.DisplayState.EXPIRED_PENDING) {
+                    // The clock reached zero, but restoration has not been verified:
+                    // never keep presenting this as a running countdown.
+                    showExpiredPending();
+                } else {
+                    updateCountdown(remaining);
+                }
             }
             if (tickCount % 15 == 0) {
                 refresh(false);
@@ -469,9 +476,12 @@ public class SessionActivity extends Activity {
         modeView.setVisibility(View.VISIBLE);
         modeView.setText(modeText(session));
 
-        detailView.setText(detailText(session, conflictStatus && data.conflicts.isEmpty()));
-        detailView.setVisibility(
-                session.status == SessionStatus.ACTIVE ? View.GONE : View.VISIBLE);
+        if (SessionUi.displayState(session.status, data.remainingMsValue)
+                != SessionUi.DisplayState.EXPIRED_PENDING) {
+            detailView.setText(detailText(session, conflictStatus && data.conflicts.isEmpty()));
+            detailView.setVisibility(
+                    session.status == SessionStatus.ACTIVE ? View.GONE : View.VISIBLE);
+        }
         if (data.malformedJournal) {
             // recoveryEntries() cannot see malformed rows, so any listed conflicts
             // may be incomplete. Say so explicitly rather than implying the visible
@@ -513,12 +523,17 @@ public class SessionActivity extends Activity {
 
     private void setCountdownInstrument(Session session, long remainingMs) {
         profileNameView.setText(session.profileName);
-        statusTitleView.setText(statusTitle(session.status));
         anchorRemainingMs = remainingMs;
         anchorElapsedRealtime = SystemClock.elapsedRealtime();
         sessionDial.setEnabled(false);
         sessionDial.setAlpha(1f);
         sessionDial.setDetent(indexForRemaining(remainingMs / 60000f), false);
+        if (SessionUi.displayState(session.status, remainingMs)
+                == SessionUi.DisplayState.EXPIRED_PENDING) {
+            showExpiredPending();
+            return;
+        }
+        statusTitleView.setText(statusTitle(session.status));
         updateCountdown(remainingMs);
 
         if (session.status == SessionStatus.ACTIVE_PARTIAL) {
@@ -535,6 +550,28 @@ public class SessionActivity extends Activity {
             timerValueView.setText(R.string.dg_session_timer_run);
             timerHintView.setText(R.string.dg_session_hint_run);
         }
+    }
+
+    /**
+     * Truthful state after the deadline passed but restoration has not been verified:
+     * the temporary configuration may still be applied. The countdown stays at zero
+     * with explicit pending wording; completion is only shown once the store reaches a
+     * terminal verified state.
+     */
+    private void showExpiredPending() {
+        String zero = SessionUi.formatRemaining(0L);
+        statusTitleView.setText(R.string.session_status_expired);
+        remainingView.setText(zero);
+        remainingView.setContentDescription(getString(R.string.session_remaining, zero));
+        remainingView.setVisibility(View.VISIBLE);
+        timerValueView.setText(R.string.dg_session_timer_pending);
+        timerHintView.setText(R.string.dg_session_hint_pending);
+        detailView.setText(R.string.session_expired_detail);
+        detailView.setVisibility(View.VISIBLE);
+        progressView.setVisibility(View.VISIBLE);
+        progressView.setProgress(0f);
+        sessionDial.setPointerAngle(DialView.angleForRemaining(0f));
+        sessionDial.setContentDescription(getString(R.string.session_expired_detail));
     }
 
     private int indexForRemaining(float minutes) {
