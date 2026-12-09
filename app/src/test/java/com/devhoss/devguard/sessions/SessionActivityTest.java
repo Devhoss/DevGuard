@@ -615,6 +615,23 @@ public class SessionActivityTest {
     }
 
     @Test
+    public void endConfirmationLedCentersOnTheTitleLine() {
+        startActive();
+        SessionActivity activity = launch().get();
+        activity.findViewById(R.id.btn_end).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+
+        android.app.Dialog dialog =
+                org.robolectric.shadows.ShadowDialog.getLatestDialog();
+        View led = dialog.findViewById(R.id.end_led);
+        View title = dialog.findViewById(R.id.end_title);
+        View label = dialog.findViewById(R.id.end_confirm_label);
+        assertEquals(title.getTop() + title.getHeight() / 2f,
+                led.getTop() + led.getHeight() / 2f, 1f);
+        assertEquals(title.getLeft(), label.getLeft());
+    }
+
+    @Test
     public void endConfirmationCanBeCancelled() {
         Session started = startActive();
         SessionActivity activity = launch().get();
