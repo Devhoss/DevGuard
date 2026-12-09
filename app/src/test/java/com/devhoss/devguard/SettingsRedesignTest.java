@@ -376,4 +376,14 @@ public class SettingsRedesignTest {
         shadowOf(Looper.getMainLooper()).idle();
         assertFalse(rim.createAccessibilityNodeInfo().isChecked());
     }
+
+    @Test
+    public void soundDescriptionUsesMutedToken() {
+        launch();
+        Dialog dialog = openSettings();
+        TextView description = dialog.findViewById(R.id.settings_sound_desc);
+        assertEquals(DgTheme.get(context).muted, description.getCurrentTextColor());
+        TextView label = dialog.findViewById(R.id.settings_sound_label);
+        assertEquals(DgTheme.get(context).ink, label.getCurrentTextColor());
+    }
 }

@@ -68,14 +68,37 @@ public class SettingsLayoutTest {
                 assertTrue(where + " must be scrollable", scroll.getScrollY() > 0);
 
                 View lastRow = root.findViewById(R.id.action_widget_expanded);
+                int rowBottom = bottomIn(lastRow, scroll) - scroll.getScrollY();
+                int rowTop = rowBottom - lastRow.getHeight();
+                assertTrue(where + " last widget row starts above the viewport: " + rowTop,
+                        rowTop >= 0);
+                assertTrue(where + " last widget row unreachable: "
+                                + rowBottom + " > " + viewport,
+                        rowBottom <= viewport);
+
                 View note = root.findViewById(R.id.settings_local_note);
-                assertTrue(where + " last widget row unreachable",
-                        lastRow.getBottom() - scroll.getScrollY() <= viewport);
-                assertTrue(where + " privacy note unreachable",
-                        note.getBottom() - scroll.getScrollY() <= viewport);
+                int noteBottom = bottomIn(note, scroll) - scroll.getScrollY();
+                int noteTop = noteBottom - note.getHeight();
+                assertTrue(where + " privacy note starts above the viewport: " + noteTop,
+                        noteTop >= 0);
+                assertTrue(where + " privacy note unreachable: "
+                                + noteBottom + " > " + viewport,
+                        noteBottom <= viewport);
             }
         }
         RuntimeEnvironment.setQualifiers("w390dp-h800dp-xhdpi");
+    }
+
+    /** Bottom of a descendant in the ancestor's content coordinates. */
+    private static int bottomIn(View view, View ancestor) {
+        int y = view.getBottom();
+        android.view.ViewParent parent = view.getParent();
+        while (parent instanceof View && parent != ancestor) {
+            View current = (View) parent;
+            y += current.getTop();
+            parent = current.getParent();
+        }
+        return y;
     }
 
     private static void assertNoHorizontalOverflow(

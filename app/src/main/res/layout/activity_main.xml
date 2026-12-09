@@ -16,7 +16,7 @@
         android:paddingStart="@dimen/dg_gutter"
         android:paddingTop="8dp"
         android:paddingEnd="@dimen/dg_gutter"
-        android:paddingBottom="@dimen/dg_footer_height">
+        android:paddingBottom="8dp">
 
         <!-- DG-01 header: wordmark, theme key, settings key. -->
         <LinearLayout

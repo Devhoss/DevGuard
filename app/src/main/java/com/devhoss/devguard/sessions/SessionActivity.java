@@ -2,6 +2,7 @@ package com.devhoss.devguard.sessions;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
@@ -9,6 +10,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.view.View;
+import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -21,6 +23,7 @@ import com.devhoss.devguard.Ui;
 import com.devhoss.devguard.environment.AndroidSettingGateway;
 import com.devhoss.devguard.profiles.ProfileUi;
 import com.devhoss.devguard.settings.SettingValue;
+import com.devhoss.devguard.ui.DgOverlay;
 import com.devhoss.devguard.ui.DgProgressView;
 import com.devhoss.devguard.ui.DgTheme;
 import com.devhoss.devguard.ui.DgTypeface;
@@ -777,12 +780,36 @@ public class SessionActivity extends Activity {
     }
 
     private void confirmEndNow() {
-        new AlertDialog.Builder(this, R.style.AppTheme_Dialog)
-                .setTitle(R.string.session_end_confirm_title)
-                .setMessage(R.string.session_end_confirm_body)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.dg_session_end_action, (dialog, which) -> retryRestore())
-                .show();
+        if (operationRunning) {
+            return;
+        }
+        View content = getLayoutInflater().inflate(
+                R.layout.dialog_session_end, new FrameLayout(this), false);
+        Dialog dialog = DgOverlay.show(this, content);
+        DgUi.panel(content);
+        DgTheme.Tokens t = DgTheme.get(this);
+
+        ((TextView) content.findViewById(R.id.end_title)).setTextColor(t.ink);
+        ((TextView) content.findViewById(R.id.end_body)).setTextColor(t.muted);
+        LinearLayout lcd = content.findViewById(R.id.end_lcd);
+        DgUi.lcd(lcd);
+        for (int i = 0; i < lcd.getChildCount(); i++) {
+            ((TextView) lcd.getChildAt(i)).setTextColor(t.lcdInk);
+        }
+        TextView confirm = content.findViewById(R.id.end_confirm);
+        TextView cancel = content.findViewById(R.id.end_cancel);
+        DgUi.hardButton(confirm, false);
+        DgUi.softButton(cancel);
+        DgUi.led(content.findViewById(R.id.end_led), DgTheme.DANGER);
+
+        cancel.setOnClickListener(v -> dialog.dismiss());
+        confirm.setOnClickListener(v -> {
+            if (!dialog.isShowing()) {
+                return;
+            }
+            dialog.dismiss();
+            retryRestore();
+        });
     }
 
     private void retryRestore() {

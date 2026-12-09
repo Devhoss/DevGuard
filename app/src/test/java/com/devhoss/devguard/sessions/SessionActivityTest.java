@@ -320,10 +320,10 @@ public class SessionActivityTest {
         try {
             activity.findViewById(R.id.btn_end).performClick();
             shadowOf(Looper.getMainLooper()).idle();
-            AlertDialog dialog =
-                    org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+            android.app.Dialog dialog =
+                    org.robolectric.shadows.ShadowDialog.getLatestDialog();
             assertTrue(dialog != null && dialog.isShowing());
-            dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+            dialog.findViewById(R.id.end_confirm).performClick();
             shadowOf(Looper.getMainLooper()).idle();
             assertTrue("buttons must be re-enabled after rejection",
                     activity.findViewById(R.id.btn_end).isEnabled());
@@ -612,5 +612,56 @@ public class SessionActivityTest {
         SessionActivity activity = launch().get();
         assertEquals(View.VISIBLE, activity.findViewById(R.id.session_empty_card).getVisibility());
         assertEquals(View.GONE, activity.findViewById(R.id.session_card).getVisibility());
+    }
+
+    @Test
+    public void endConfirmationCanBeCancelled() {
+        Session started = startActive();
+        SessionActivity activity = launch().get();
+        activity.findViewById(R.id.btn_end).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+
+        android.app.Dialog dialog =
+                org.robolectric.shadows.ShadowDialog.getLatestDialog();
+        assertNotNull(dialog);
+        dialog.findViewById(R.id.end_cancel).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+
+        assertEquals(false, dialog.isShowing());
+        assertEquals(SessionStatus.ACTIVE, store.getSession(started.id).status);
+    }
+
+    @Test
+    public void endConfirmationRestoresSession() {
+        Session started = startActive();
+        SessionActivity activity = launch().get();
+        activity.findViewById(R.id.btn_end).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        org.robolectric.shadows.ShadowDialog.getLatestDialog()
+                .findViewById(R.id.end_confirm).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+
+        assertEquals(SessionStatus.COMPLETED, store.getSession(started.id).status);
+    }
+
+    @Test
+    public void repeatedEndConfirmationRestoresOnlyOnce() {
+        Session started = startActive();
+        SessionActivity activity = launch().get();
+        activity.findViewById(R.id.btn_end).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        android.app.Dialog dialog =
+                org.robolectric.shadows.ShadowDialog.getLatestDialog();
+        android.widget.TextView confirm = dialog.findViewById(R.id.end_confirm);
+        confirm.performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        android.app.Dialog afterFirst =
+                org.robolectric.shadows.ShadowDialog.getLatestDialog();
+        confirm.performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+
+        assertEquals(afterFirst,
+                org.robolectric.shadows.ShadowDialog.getLatestDialog());
+        assertEquals(SessionStatus.COMPLETED, store.getSession(started.id).status);
     }
 }

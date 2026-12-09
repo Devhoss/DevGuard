@@ -13,13 +13,12 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Parcel;
 import android.os.Parcelable;
-import android.provider.Settings;
 import android.util.AttributeSet;
 import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.animation.OvershootInterpolator;
+import android.view.animation.DecelerateInterpolator;
 import android.view.accessibility.AccessibilityNodeInfo;
 
 import com.devhoss.devguard.R;
@@ -44,6 +43,10 @@ public class DialView extends View {
     private static final float[] MINOR = {-101.25f, -33.75f, 33.75f, 101.25f};
     private static final String[] LABELS = {"OFF", "15", "30", "60", "120"};
     private static final float MIN_A = -135f, MAX_A = 135f;
+    /** Extra degrees past a detent boundary before the selection follows. */
+    private static final float HYSTERESIS = 6f;
+    /** Pointer easing per touch event; high enough to stay under the finger. */
+    private static final float POINTER_EASE = 0.65f;
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -56,10 +59,17 @@ public class DialView extends View {
     private int detent = 0;
     private float shown = ANGLES[0];     // pointer angle currently on screen (degrees)
     private boolean dragging;
+    private boolean attached;
     private ValueAnimator snap;
     private SoundPool pool;
     private int tickId;
     private boolean tickLoaded, tickWanted;
+    private Runnable tickUnavailable;
+
+    /** Notified on the main thread when the bundled tick cannot be loaded. */
+    public void setTickUnavailableListener(Runnable listener) {
+        tickUnavailable = listener;
+    }
 
     public DialView(Context c) { this(c, null); }
     public DialView(Context c, AttributeSet a) { this(c, a, 0); }
@@ -127,8 +137,9 @@ public class DialView extends View {
     }
 
     /**
-     * Optional tactile tick while dragging (off by default). Uses the bundled
-     * res/raw/dial_tick.wav. Respects the system "touch sounds" setting.
+     * Optional tactile tick while dragging (off by default). The app-level switch is
+     * authoritative for this custom sound: Android's global touch-sound preference is
+     * neither read nor changed. Device volume and audio policy still apply.
      */
     public void setTickSound(boolean on) {
         tickWanted = on;
@@ -138,7 +149,6 @@ public class DialView extends View {
     private void initSound() {
         if (pool != null || !tickWanted) return;
         Context c = getContext();
-        int res = R.raw.dial_tick;
         pool = new SoundPool.Builder()
                 .setMaxStreams(2)
                 .setAudioAttributes(new AudioAttributes.Builder()
@@ -146,19 +156,31 @@ public class DialView extends View {
                         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                         .build())
                 .build();
-        pool.setOnLoadCompleteListener((sp, id, status) -> tickLoaded = (status == 0));
-        tickId = pool.load(c, res, 1);
+        pool.setOnLoadCompleteListener((sp, id, status) -> handleTickLoaded(status));
+        tickId = pool.load(c, R.raw.dial_tick, 1);
+    }
+
+    /** SoundPool load result; a failure must not leave the switch implying sound. */
+    void handleTickLoaded(int status) {
+        tickLoaded = status == 0;
+        if (!tickLoaded && tickWanted && tickUnavailable != null) {
+            tickUnavailable.run();
+        }
+    }
+
+    /** True only when the app switch is on, the tick loaded, and the view is attached. */
+    boolean shouldPlayTick() {
+        return tickWanted && tickLoaded && pool != null && attached;
     }
 
     private void playTick(int index) {
-        if (!tickWanted || pool == null || !tickLoaded) return;
-        if (Settings.System.getInt(getContext().getContentResolver(),
-                Settings.System.SOUND_EFFECTS_ENABLED, 1) == 0) return;
-        pool.play(tickId, 0.6f, 0.6f, 1, 0, 0.9f + 0.06f * index);   // pitch steps up with each detent
+        if (!shouldPlayTick()) return;
+        pool.play(tickId, 0.6f, 0.6f, 1, 0, 0.9f + 0.06f * index);
     }
 
     private void releaseSound() {
         if (pool != null) { pool.release(); pool = null; }
+        tickId = 0;
         tickLoaded = false;
     }
 
@@ -179,6 +201,7 @@ public class DialView extends View {
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        attached = true;
         applyTheme();
         if (tickWanted) initSound();
     }
@@ -282,6 +305,8 @@ public class DialView extends View {
                 if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
                 cancelSnap();
                 dragging = true;
+                // Grab directly under the finger, then ease from there.
+                shown = angleOf(e);
                 moveTo(e);
                 return true;
             }
@@ -304,13 +329,28 @@ public class DialView extends View {
     @Override
     public boolean performClick() { return super.performClick(); }
 
-    private void moveTo(MotionEvent e) {
+    private float angleOf(MotionEvent e) {
         float dx = e.getX() - getWidth() / 2f, dy = e.getY() - getHeight() / 2f;
-        float a = (float) Math.toDegrees(Math.atan2(dx, -dy));
-        if (Math.abs(a) > MAX_A) a = shown < 0 ? MIN_A : MAX_A;     // dead zone at the bottom: stay on the side we came from
-        shown = Math.max(MIN_A, Math.min(MAX_A, a));
-        select(nearest(shown), true);
+        return (float) Math.toDegrees(Math.atan2(dx, -dy));
+    }
+
+    /**
+     * The pointer follows the finger through the bottom dead zone instead of being
+     * clamped and jumping to the other end: the shortest angular path is continuous.
+     */
+    private void moveTo(MotionEvent e) {
+        float a = angleOf(e);
+        shown = normalizeAngle(shown + normalizeAngle(a - shown) * POINTER_EASE);
+        select(detentForAngle(a), true);
         invalidate();
+    }
+
+    /** Wraps any angle into (-180, 180]; also used for shortest-path deltas. */
+    private static float normalizeAngle(float angle) {
+        float a = angle;
+        while (a > 180f) a -= 360f;
+        while (a < -180f) a += 360f;
+        return a;
     }
 
     private static int nearest(float angle) {
@@ -319,6 +359,23 @@ public class DialView extends View {
             if (Math.abs(ANGLES[i] - angle) < Math.abs(ANGLES[best] - angle)) best = i;
         }
         return best;
+    }
+
+    /**
+     * Nearest detent with hysteresis: a boundary must be crossed by
+     * {@link #HYSTERESIS} degrees before the selection follows, so a finger resting
+     * on a threshold cannot flicker between marks. Across the bottom gap the
+     * boundary is the wrap point itself.
+     */
+    private int detentForAngle(float angle) {
+        float a = normalizeAngle(angle);
+        int candidate = nearest(a);
+        if (candidate == detent) return detent;
+        if (Math.abs(candidate - detent) > 1) {
+            return 180f - Math.abs(a) >= HYSTERESIS ? candidate : detent;
+        }
+        float boundary = (ANGLES[detent] + ANGLES[candidate]) / 2f;
+        return Math.abs(a - boundary) >= HYSTERESIS ? candidate : detent;
     }
 
     private void select(int index, boolean fromUser) {
@@ -338,12 +395,26 @@ public class DialView extends View {
     private void snapTo(int index) {
         cancelSnap();
         float to = ANGLES[index];
-        if (!Motion.enabled(getContext())) { shown = to; invalidate(); return; }
-        snap = ValueAnimator.ofFloat(shown, to);
-        snap.setDuration(380);
-        snap.setInterpolator(new OvershootInterpolator(1.6f));
-        snap.addUpdateListener(a -> { shown = (Float) a.getAnimatedValue(); invalidate(); });
+        float delta = normalizeAngle(to - shown);
+        if (!Motion.enabled(getContext()) || Math.abs(delta) < 0.5f) {
+            shown = to;
+            invalidate();
+            return;
+        }
+        final float from = shown;
+        snap = ValueAnimator.ofFloat(0f, delta);
+        snap.setDuration(220);
+        snap.setInterpolator(new DecelerateInterpolator(1.6f));
+        snap.addUpdateListener(a -> {
+            shown = normalizeAngle(from + (Float) a.getAnimatedValue());
+            invalidate();
+        });
         snap.start();
+    }
+
+    /** Current pointer angle, for regression tests. */
+    float getShownAngle() {
+        return shown;
     }
 
     private void cancelSnap() {
@@ -352,6 +423,7 @@ public class DialView extends View {
 
     @Override
     protected void onDetachedFromWindow() {
+        attached = false;
         cancelSnap();
         releaseSound();
         super.onDetachedFromWindow();

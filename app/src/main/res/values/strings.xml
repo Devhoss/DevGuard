@@ -91,6 +91,7 @@
     <string name="widget_surface_clear">Clear</string>
     <string name="settings_knob_sound">Knob sound</string>
     <string name="settings_knob_sound_desc">Tactile tick while dragging</string>
+    <string name="settings_knob_sound_unavailable">Tick sound isn\'t available on this device.</string>
     <string name="settings_specular_rim">Specular highlight rim</string>
     <string name="settings_specular_rim_desc">Bright edge and top reflection on the widgets</string>
     <string name="settings_widgets">Home-screen widgets</string>
@@ -405,6 +406,8 @@
     <string name="dg_session_footer_empty">START A SESSION FROM HOME</string>
 
     <string name="dg_session_subtitle">DG-01 · TIMED SESSION</string>
+    <string name="dg_session_end_lcd">END SESSION_</string>
+    <string name="dg_session_end_lcd_note">ORIGINAL VALUES WILL BE RESTORED</string>
     <string name="dg_session_end_action">END SESSION</string>
     <string name="dg_session_timer_run">RUN</string>
     <string name="dg_session_timer_partial">PART</string>

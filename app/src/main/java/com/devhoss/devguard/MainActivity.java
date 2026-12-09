@@ -50,6 +50,7 @@ import com.devhoss.devguard.ui.DgTheme;
 import com.devhoss.devguard.ui.DgTypeface;
 import com.devhoss.devguard.ui.DgUi;
 import com.devhoss.devguard.ui.DialView;
+import com.devhoss.devguard.ui.LcdCursor;
 import com.devhoss.devguard.ui.PanelDrawable;
 import com.devhoss.devguard.ui.RockerSwitchView;
 
@@ -83,6 +84,8 @@ public class MainActivity extends Activity {
     private TextView timerHint;
     private TextView sessionManage;
     private DialView homeDial;
+    private LcdCursor lcdCursor;
+    private Dialog settingsDialog;
     private TextView snapshotStatus;
     private TextView snapshotRestore;
     private LinearLayout permissionCard;
@@ -191,6 +194,9 @@ public class MainActivity extends Activity {
             registerReceiver(refreshReceiver, filter);
         }
         receiverRegistered = true;
+        if (lcdCursor != null) {
+            lcdCursor.start();
+        }
         reloadProfiles();
         refresh();
         loadSessionSummary();
@@ -199,6 +205,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        if (lcdCursor != null) {
+            lcdCursor.stop();
+        }
         handler.removeCallbacks(refreshRunnable);
         try {
             getContentResolver().unregisterContentObserver(observer);
@@ -220,6 +229,7 @@ public class MainActivity extends Activity {
         swUsb = findViewById(R.id.sw_usb);
         swWifi = findViewById(R.id.sw_wifi);
         modeTitle = findViewById(R.id.mode_title);
+        lcdCursor = new LcdCursor(modeTitle, DgTheme.get(this).lcdInk);
         modeAction = findViewById(R.id.mode_action);
         btnStartSession = findViewById(R.id.btn_start_session);
         brandSubtitle = findViewById(R.id.brand_subtitle);
@@ -231,6 +241,19 @@ public class MainActivity extends Activity {
         sessionManage = findViewById(R.id.btn_session_manage);
         homeDial = findViewById(R.id.home_dial);
         homeDial.setTickSound(DialView.isTickSoundEnabled(this));
+        homeDial.setTickUnavailableListener(() -> {
+            // Never leave the switch claiming a sound that cannot load.
+            DialView.setTickSoundEnabled(this, false);
+            homeDial.setTickSound(false);
+            if (settingsDialog != null && settingsDialog.isShowing()) {
+                Switch sound = settingsDialog.findViewById(R.id.sw_knob_sound);
+                if (sound != null) {
+                    sound.setChecked(false);
+                    styleDgSwitch(sound);
+                }
+                Ui.toast(this, getString(R.string.settings_knob_sound_unavailable));
+            }
+        });
         snapshotStatus = findViewById(R.id.snapshot_status);
         snapshotRestore = findViewById(R.id.snapshot_restore);
         permissionCard = findViewById(R.id.permission_card);
@@ -593,6 +616,9 @@ public class MainActivity extends Activity {
         lcdAdbState.setText(developmentMode
                 ? R.string.dg_lcd_adb_ready : R.string.dg_lcd_adb_closed);
         modeTitle.setText(developmentMode ? R.string.dg_mode_dev : R.string.dg_mode_safe);
+        if (lcdCursor != null) {
+            lcdCursor.applyToText();
+        }
 
         String markDev = dev ? "■" : "□";
         String markUsb = usb ? "■" : "□";
@@ -657,7 +683,24 @@ public class MainActivity extends Activity {
         } catch (RuntimeException e) {
             profiles = Collections.emptyList();
         }
-        String wanted = selectedProfile != null ? selectedProfile.id : pendingProfileId;
+        // A saved ID is authoritative only while it still resolves; a deleted or
+        // unreadable profile clears it rather than leaving a stale selection.
+        String savedId = ProfileSelection.load(this);
+        if (savedId != null) {
+            boolean present = false;
+            for (Profile profile : profiles) {
+                if (profile.id.equals(savedId)) {
+                    present = true;
+                    break;
+                }
+            }
+            if (!present) {
+                ProfileSelection.clear(this);
+                savedId = null;
+            }
+        }
+        String wanted = selectedProfile != null ? selectedProfile.id
+                : pendingProfileId != null ? pendingProfileId : savedId;
         selectedProfile = null;
         if (wanted != null) {
             for (Profile profile : profiles) {
@@ -739,6 +782,7 @@ public class MainActivity extends Activity {
             row.setContentDescription(profile.name);
             row.setOnClickListener(v -> {
                 selectedProfile = profile;
+                ProfileSelection.save(MainActivity.this, profile.id);
                 updateProfileSelector();
                 updateTimerUi();
                 updatePrimaryAction();
@@ -1090,6 +1134,7 @@ public class MainActivity extends Activity {
         View root = getLayoutInflater().inflate(
                 R.layout.dialog_settings, new FrameLayout(this), false);
         Dialog dialog = DgOverlay.show(this, root);
+        settingsDialog = dialog;
         LinearLayout content = root.findViewById(R.id.settings_panel);
         DgUi.panel(content);
         DgTheme.Tokens t = DgTheme.get(this);
@@ -1109,6 +1154,7 @@ public class MainActivity extends Activity {
         ((TextView) content.findViewById(R.id.settings_widget_label)).setTextColor(t.muted);
         ((TextView) content.findViewById(R.id.settings_widgets_label)).setTextColor(t.muted);
         ((TextView) content.findViewById(R.id.settings_rim_desc)).setTextColor(t.muted);
+        ((TextView) content.findViewById(R.id.settings_sound_desc)).setTextColor(t.muted);
         ((TextView) content.findViewById(R.id.settings_tile_state)).setTextColor(t.muted);
         ((TextView) content.findViewById(R.id.settings_local_note)).setTextColor(t.muted);
         int divider = (t.border & 0x00FFFFFF) | 0x55000000;
