@@ -10,6 +10,7 @@ import static org.robolectric.Shadows.shadowOf;
 import android.Manifest;
 import android.app.Application;
 import android.content.Context;
+import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -291,6 +292,26 @@ public class WidgetLayoutTest {
             result += weight[i] * value;
         }
         return result;
+    }
+
+    @Test
+    public void widgetPaletteFollowsTheHostNotTheForcedAppTheme() {
+        Context application = context();
+        RuntimeEnvironment.setQualifiers("+night");
+        Configuration light = new Configuration(
+                application.getResources().getConfiguration());
+        light.uiMode = (light.uiMode & ~Configuration.UI_MODE_NIGHT_MASK)
+                | Configuration.UI_MODE_NIGHT_NO;
+        Context forcedLightAppearance = application.createConfigurationContext(light);
+
+        FrameLayout host = new FrameLayout(application);
+        View pill = Widgets.build(forcedLightAppearance, R.layout.widget_pill)
+                .apply(application, host);
+        TextView brand = pill.findViewById(R.id.w_pill_brand);
+        assertEquals("widget text must follow the launcher, not the app override",
+                application.getColor(R.color.widget_brand_text),
+                brand.getCurrentTextColor());
+        RuntimeEnvironment.setQualifiers("+notnight");
     }
 
     @Test

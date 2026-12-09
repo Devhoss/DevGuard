@@ -158,6 +158,11 @@ public final class Widgets {
         if (layout == R.layout.widget_pill && isTallCell(widthDp, heightDp)) {
             layout = R.layout.widget_pill_tall;
         }
+        // The launcher inflates widget resources in its own configuration. Resolve the
+        // colours set from code in that same (system) configuration, not in a themed
+        // Activity context: a forced app Appearance would otherwise pair day text with
+        // night widget art.
+        context = context.getApplicationContext();
         RemoteViews views = new RemoteViews(context.getPackageName(), layout);
         final Palette palette = new Palette(context, WidgetSurface.isClear(context),
                 WidgetSurface.hasSpecularRim(context));
