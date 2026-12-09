@@ -764,6 +764,50 @@ public class SessionControllerTest {
     }
 
     @Test
+    public void expiredPendingSessionCannotBeExtended() {
+        Profile profile = profile("Temp", config(
+                SettingId.WINDOW_ANIMATION_SCALE, 0.5f));
+        Session started = controller.startSession(
+                profile, 15L * 60_000L, SchedulingMode.EXACT);
+        advancePastDeadline(started);
+        Session before = store.getSession(started.id);
+        assertEquals(SessionStatus.ACTIVE, before.status);
+        int scheduledCalls = scheduler.generationCalls.size();
+
+        SessionController.ExtendOutcome outcome =
+                controller.extendSession(started.id, 15L * 60_000L);
+
+        assertFalse(outcome.extended);
+        assertFalse(outcome.schedulingConfirmed);
+        Session after = store.getSession(started.id);
+        assertEquals(before.endsAtWallMs, after.endsAtWallMs);
+        assertEquals(before.alarmGeneration, after.alarmGeneration);
+        assertEquals(before.scheduledGeneration, after.scheduledGeneration);
+        assertEquals(scheduledCalls, scheduler.generationCalls.size());
+    }
+
+    @Test
+    public void restoringOrConflictedSessionCannotBeExtended() {
+        Profile profile = profile("Temp", config(
+                SettingId.WINDOW_ANIMATION_SCALE, 0.5f));
+        Session started = controller.startSession(
+                profile, 15L * 60_000L, SchedulingMode.EXACT);
+        assertTrue(store.transitionStatus(started.id,
+                EnumSet.of(SessionStatus.ACTIVE),
+                SessionStatus.RESTORING, clock.millis));
+        long endsAt = store.getSession(started.id).endsAtWallMs;
+
+        assertFalse(controller.extendSession(started.id, 60_000L).extended);
+        assertEquals(endsAt, store.getSession(started.id).endsAtWallMs);
+
+        gateway.values.put(SettingId.WINDOW_ANIMATION_SCALE, SettingValue.ofFloat(0.9f));
+        Session settled = controller.restoreSession(started.id);
+        assertEquals(SessionStatus.COMPLETED_WITH_CONFLICTS, settled.status);
+        assertFalse(controller.extendSession(started.id, 60_000L).extended);
+        assertEquals(endsAt, store.getSession(started.id).endsAtWallMs);
+    }
+
+    @Test
     public void recoveryEntriesListConflictWithOriginalAndAllowedActions() {
         Profile profile = profile("Temp", config(
                 SettingId.DEVELOPER_OPTIONS, true,

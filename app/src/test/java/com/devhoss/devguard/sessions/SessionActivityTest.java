@@ -285,6 +285,20 @@ public class SessionActivityTest {
     }
 
     @Test
+    public void expiredSessionHidesExtendButKeepsSafeRestoreAction() {
+        Profile profile = Profile.createNew("Temp", "", profileConfig());
+        controller.startSession(profile, 2_000L, SchedulingMode.EXACT);
+        SessionActivity activity = launch().get();
+
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3));
+
+        assertEquals(View.GONE, activity.findViewById(R.id.btn_extend).getVisibility());
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.btn_end).getVisibility());
+        assertEquals(View.GONE, activity.findViewById(R.id.btn_retry).getVisibility());
+        assertEquals(View.GONE, activity.findViewById(R.id.btn_discard).getVisibility());
+    }
+
+    @Test
     public void restoreOriginalCancelLeavesValueAndObligation() {
         Session started = startConflictSession();
         SessionActivity activity = launch().get();

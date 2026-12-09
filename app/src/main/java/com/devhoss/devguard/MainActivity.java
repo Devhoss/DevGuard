@@ -111,6 +111,7 @@ public class MainActivity extends Activity {
     private boolean sessionActive;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private Runnable sessionDeadlineCallback;
     private final Runnable refreshRunnable = new Runnable() {
         @Override
         public void run() {
@@ -167,6 +168,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        cancelSessionDeadlineUpdate();
         if (profileStore != null) {
             profileStore.close();
             profileStore = null;
@@ -208,6 +210,7 @@ public class MainActivity extends Activity {
             lcdCursor.stop();
         }
         handler.removeCallbacks(refreshRunnable);
+        cancelSessionDeadlineUpdate();
         try {
             getContentResolver().unregisterContentObserver(observer);
         } catch (RuntimeException ignored) {
@@ -386,70 +389,125 @@ public class MainActivity extends Activity {
     }
 
     /**
-     * Read-only timed-session summary for the console. Reconciles on a background
-     * thread first, then reads the blocking session from the store. While a session is
-     * active, the dial only mirrors the shared controller's remaining time and never
-     * starts or changes a session; when idle, the dial is the duration selector.
+     * Read-only timed-session summary for the console. While a session is active the
+     * dial only mirrors the shared controller's remaining time and never starts or
+     * changes a session; when idle, the dial is the duration selector.
      */
     private void loadSessionSummary() {
+        loadSessionSummary(true);
+    }
+
+    /**
+     * @param reconcileFirst true on resume/refresh: the existing safe foreground
+     *        reconciliation still runs, but the truthful card state is published
+     *        before it starts so an already-overdue session is observable while its
+     *        restoration is outstanding. False for the one-shot deadline update, which
+     *        only re-reads persisted state and never competes with the alarm's restore.
+     */
+    private void loadSessionSummary(boolean reconcileFirst) {
+        cancelSessionDeadlineUpdate();
         if (timerValue == null) {
             return;
         }
         boolean queued = SessionUi.submit(() -> {
-            boolean active = false;
-            boolean attention = false;
-            SessionUi.DisplayState display = null;
-            String remaining = null;
-            String profile = null;
-            float remainingMinutes = 0f;
             SessionController controller = SessionRuntime.controller(this);
             try {
-                controller.reconcileOnLaunch();
                 SessionStore store = new SessionStore(getApplicationContext());
                 try {
-                    String blockingId = store.findBlockingSessionId();
-                    if (blockingId != null) {
-                        active = true;
-                        Session session = store.getSession(blockingId);
-                        if (session == null) {
-                            attention = true;
-                        } else {
-                            long ms = controller.remainingMs(session);
-                            display = SessionUi.displayState(session.status, ms);
-                            profile = session.profileName;
-                            if (display == SessionUi.DisplayState.RUNNING) {
-                                remaining = SessionUi.formatRemaining(ms);
-                                remainingMinutes = ms / 60000f;
-                            } else if (display != SessionUi.DisplayState.EXPIRED_PENDING
-                                    && display != SessionUi.DisplayState.RESTORING) {
-                                attention = true;
-                            }
-                        }
+                    if (reconcileFirst) {
+                        publishSessionSummary(controller, store);
+                        controller.reconcileOnLaunch();
                     }
+                    publishSessionSummary(controller, store);
                 } finally {
                     store.close();
                 }
             } catch (RuntimeException ignored) {
-                active = true;
-                attention = true;
+                runOnUiThread(() -> {
+                    if (!isFinishing()) {
+                        applySessionState(true, true, null, null, null, 0f);
+                    }
+                });
             } finally {
                 controller.close();
             }
-            final boolean isActive = active;
-            final boolean needsAttention = attention;
-            final SessionUi.DisplayState displayState = display;
-            final String remainingText = remaining;
-            final String profileName = profile;
-            final float minutes = remainingMinutes;
-            runOnUiThread(() -> {
-                if (!isFinishing()) {
-                    applySessionState(
-                            isActive, needsAttention, displayState, remainingText, profileName, minutes);
-                }
-            });
         });
         if (!queued) {
             applySessionState(true, true, null, null, null, 0f);
+        }
+    }
+
+    /** Reads the blocking session once and posts its truthful card state. */
+    private void publishSessionSummary(SessionController controller, SessionStore store) {
+        boolean active = false;
+        boolean attention = false;
+        SessionUi.DisplayState display = null;
+        String remaining = null;
+        String profile = null;
+        float remainingMinutes = 0f;
+        long remainingMs = 0L;
+        String blockingId = store.findBlockingSessionId();
+        if (blockingId != null) {
+            active = true;
+            Session session = store.getSession(blockingId);
+            if (session == null) {
+                attention = true;
+            } else {
+                remainingMs = controller.remainingMs(session);
+                display = SessionUi.displayState(session.status, remainingMs);
+                profile = session.profileName;
+                if (display == SessionUi.DisplayState.RUNNING) {
+                    remaining = SessionUi.formatRemaining(remainingMs);
+                    remainingMinutes = remainingMs / 60000f;
+                } else if (display != SessionUi.DisplayState.EXPIRED_PENDING
+                        && display != SessionUi.DisplayState.RESTORING) {
+                    attention = true;
+                }
+            }
+        }
+        final boolean isActive = active;
+        final boolean needsAttention = attention;
+        final SessionUi.DisplayState displayState = display;
+        final String remainingText = remaining;
+        final String profileName = profile;
+        final float minutes = remainingMinutes;
+        final long deadlineMs = remainingMs;
+        runOnUiThread(() -> {
+            if (isFinishing()) {
+                return;
+            }
+            if (isActive && displayState == SessionUi.DisplayState.RUNNING) {
+                scheduleSessionDeadlineUpdate(deadlineMs);
+            } else {
+                cancelSessionDeadlineUpdate();
+            }
+            applySessionState(
+                    isActive, needsAttention, displayState, remainingText, profileName, minutes);
+        });
+    }
+
+    /**
+     * One-shot card update at the deadline: no polling and no per-second database
+     * work. It re-reads persisted state only (no reconciliation), so the pending state
+     * stays observable while the alarm owns restoration; the refresh broadcast updates
+     * the card once the session actually completes.
+     */
+    private void scheduleSessionDeadlineUpdate(long remainingMs) {
+        cancelSessionDeadlineUpdate();
+        if (remainingMs <= 0 || isFinishing()) {
+            return;
+        }
+        sessionDeadlineCallback = () -> {
+            sessionDeadlineCallback = null;
+            loadSessionSummary(false);
+        };
+        handler.postDelayed(sessionDeadlineCallback, remainingMs + 250L);
+    }
+
+    private void cancelSessionDeadlineUpdate() {
+        if (sessionDeadlineCallback != null) {
+            handler.removeCallbacks(sessionDeadlineCallback);
+            sessionDeadlineCallback = null;
         }
     }
 

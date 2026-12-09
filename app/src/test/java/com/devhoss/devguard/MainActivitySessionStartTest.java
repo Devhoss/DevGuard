@@ -513,4 +513,30 @@ public class MainActivitySessionStartTest {
         }
         assertScales(1.0f);
     }
+
+    @Test
+    public void overdueSessionTransitionsHomeCardToPendingWhileOpen() {
+        Profile profile = seedUsbProfile();
+        SessionController sessions = SessionRuntime.controller(context);
+        try {
+            sessions.startSession(profile, 2_000L, SchedulingMode.EXACT);
+        } finally {
+            sessions.close();
+        }
+
+        launch();
+
+        // The deadline passes while Home stays open; no alarm is delivered here.
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3));
+
+        assertEquals(activity.getString(R.string.dg_lcd_timer_expired),
+                ((TextView) activity.findViewById(R.id.lcd_timer_state)).getText().toString());
+        assertEquals(activity.getString(R.string.dg_timer_pending),
+                ((TextView) activity.findViewById(R.id.timer_value)).getText().toString());
+        assertEquals(activity.getString(R.string.dg_timer_hint_pending),
+                ((TextView) activity.findViewById(R.id.timer_hint)).getText().toString());
+        Session session = blockingSession();
+        assertNotNull(session);
+        assertEquals(SessionStatus.ACTIVE, session.status);
+    }
 }

@@ -476,8 +476,9 @@ public class SessionActivity extends Activity {
         modeView.setVisibility(View.VISIBLE);
         modeView.setText(modeText(session));
 
-        if (SessionUi.displayState(session.status, data.remainingMsValue)
-                != SessionUi.DisplayState.EXPIRED_PENDING) {
+        boolean expiredPending = SessionUi.displayState(session.status, data.remainingMsValue)
+                == SessionUi.DisplayState.EXPIRED_PENDING;
+        if (!expiredPending) {
             detailView.setText(detailText(session, conflictStatus && data.conflicts.isEmpty()));
             detailView.setVisibility(
                     session.status == SessionStatus.ACTIVE ? View.GONE : View.VISIBLE);
@@ -504,7 +505,7 @@ public class SessionActivity extends Activity {
         // RESTORING exposes no actions: a receiver may already be restoring on its
         // own executor, and a competing restore/discard would race its transition.
         setActionsVisible(
-                activeLike,
+                activeLike && !expiredPending,
                 activeLike,
                 session.status == SessionStatus.RESTORE_FAILED,
                 session.status == SessionStatus.RESTORE_FAILED
@@ -572,6 +573,9 @@ public class SessionActivity extends Activity {
         progressView.setProgress(0f);
         sessionDial.setPointerAngle(DialView.angleForRemaining(0f));
         sessionDial.setContentDescription(getString(R.string.session_expired_detail));
+        // Extending an expired session would move a deadline that is already being
+        // restored; the explicit End/restore action stays available.
+        setActionsVisible(false, true, false, false);
     }
 
     private int indexForRemaining(float minutes) {
