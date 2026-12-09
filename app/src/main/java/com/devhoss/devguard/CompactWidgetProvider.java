@@ -15,6 +15,7 @@ public class CompactWidgetProvider extends AppWidgetProvider {
     @Override
     public void onAppWidgetOptionsChanged(Context context, AppWidgetManager appWidgetManager,
                                           int appWidgetId, Bundle newOptions) {
-        Widgets.updateAll(context);
+        // Rotating or resizing changes only this instance: rebuild it from the new options.
+        Widgets.updateWidget(context, appWidgetManager, appWidgetId, R.layout.widget_compact, newOptions);
     }
 }

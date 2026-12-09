@@ -1,5 +1,6 @@
 package com.devhoss.devguard;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
@@ -10,6 +11,7 @@ import static org.robolectric.Shadows.shadowOf;
 
 import android.Manifest;
 import android.app.Application;
+import android.appwidget.AppWidgetManager;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.content.res.Resources;
@@ -19,13 +21,20 @@ import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
+import android.os.Bundle;
 import android.provider.Settings;
+import android.util.SizeF;
 import android.util.TypedValue;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.RemoteViews;
 import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -299,6 +308,175 @@ public class WidgetLayoutTest {
                     red == 0xFF && green == 0xFF && blue == 0xFF);
             assertTrue("thumb must stay warm in " + id, red >= green && green >= blue);
         }
+    }
+
+
+    @Test
+    public void layoutSelectionFollowsTheReportedSize() {
+        int pill = R.layout.widget_pill;
+        int compact = R.layout.widget_compact;
+        int expanded = R.layout.widget_expanded;
+
+        // The sizes the A53 actually reports, rounded as the widgets receive them.
+        assertEquals(R.layout.widget_pill, Widgets.layoutFor(pill, 143, 50));
+        assertEquals(R.layout.widget_pill, Widgets.layoutFor(pill, 235, 50));
+        assertEquals(R.layout.widget_pill_tall, Widgets.layoutFor(pill, 50, 229));
+        assertEquals(R.layout.widget_pill_tall_short, Widgets.layoutFor(pill, 50, 139));
+
+        assertEquals(R.layout.widget_compact, Widgets.layoutFor(compact, 235, 134));
+        assertEquals(R.layout.widget_compact_tall, Widgets.layoutFor(compact, 134, 229));
+
+        assertEquals(R.layout.widget_expanded, Widgets.layoutFor(expanded, 328, 217));
+        assertEquals(R.layout.widget_expanded_tall, Widgets.layoutFor(expanded, 219, 319));
+    }
+
+    @Test
+    public void layoutSelectionHandlesBoundarySizes() {
+        int pill = R.layout.widget_pill;
+        int compact = R.layout.widget_compact;
+        int expanded = R.layout.widget_expanded;
+
+        // Pill turns tall exactly when height * 2 reaches width * 3.
+        assertEquals(R.layout.widget_pill, Widgets.layoutFor(pill, 110, 164));
+        assertEquals(R.layout.widget_pill_tall, Widgets.layoutFor(pill, 110, 165));
+        assertEquals(R.layout.widget_pill_tall_short, Widgets.layoutFor(pill, 50, 159));
+        assertEquals(R.layout.widget_pill_tall, Widgets.layoutFor(pill, 50, 160));
+
+        // Compact and Expanded switch above a 1.2 aspect ratio.
+        assertEquals(R.layout.widget_compact, Widgets.layoutFor(compact, 134, 160));
+        assertEquals(R.layout.widget_compact_tall, Widgets.layoutFor(compact, 134, 161));
+        assertEquals(R.layout.widget_expanded, Widgets.layoutFor(expanded, 219, 262));
+        assertEquals(R.layout.widget_expanded_tall, Widgets.layoutFor(expanded, 219, 263));
+
+        // Unknown sizes keep the standard layout.
+        assertEquals(R.layout.widget_compact, Widgets.layoutFor(compact, 0, 0));
+    }
+
+    @Test
+    public void legacyCellSizeUsesBoundsAsBestEffort() {
+        Context context = context();
+        Bundle options = new Bundle();
+        options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 235);
+        options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 134);
+        options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 134);
+        options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 229);
+
+        RuntimeEnvironment.setQualifiers("+port");
+        assertArrayEquals(new int[]{235, 134}, Widgets.legacyCellSize(context, options));
+        RuntimeEnvironment.setQualifiers("+land");
+        assertArrayEquals(new int[]{134, 229}, Widgets.legacyCellSize(context, options));
+        RuntimeEnvironment.setQualifiers("+port");
+
+        assertArrayEquals(new int[]{0, 0}, Widgets.legacyCellSize(context, null));
+
+        Bundle onlyMin = new Bundle();
+        onlyMin.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 180);
+        onlyMin.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 118);
+        assertArrayEquals(new int[]{180, 118}, Widgets.legacyCellSize(context, onlyMin));
+    }
+
+    @Test
+    public void exactSizesAreReadFromTheOptions() {
+        Bundle options = new Bundle();
+        ArrayList<SizeF> sizes = new ArrayList<>();
+        sizes.add(new SizeF(235f, 134f));
+        sizes.add(new SizeF(134f, 229f));
+        options.putParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, sizes);
+        assertEquals(sizes, Widgets.exactSizes(options));
+
+        assertNull("absent list falls back", Widgets.exactSizes(new Bundle()));
+        Bundle empty = new Bundle();
+        empty.putParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES,
+                new ArrayList<SizeF>());
+        assertNull("empty list falls back", Widgets.exactSizes(empty));
+        Bundle invalid = new Bundle();
+        ArrayList<SizeF> zero = new ArrayList<>();
+        zero.add(new SizeF(0f, 0f));
+        invalid.putParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, zero);
+        assertNull("zero sizes fall back", Widgets.exactSizes(invalid));
+    }
+
+    @Test
+    @Config(sdk = 26)
+    public void exactSizesAreIgnoredOnLegacyApis() {
+        Context context = context();
+        Bundle options = new Bundle();
+        ArrayList<SizeF> sizes = new ArrayList<>();
+        sizes.add(new SizeF(235f, 134f));
+        options.putParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, sizes);
+        assertNull(Widgets.exactSizes(options));
+
+        // The legacy path still builds and applies a real widget.
+        View compact = Widgets.build(context, R.layout.widget_compact, 235, 134)
+                .apply(context, new FrameLayout(context));
+        assertNotNull(compact.findViewById(R.id.w_status_line));
+        assertNotNull(compact.findViewById(R.id.w_mode_action));
+    }
+
+    @Test
+    public void sizedVariantsMatchEachSuppliedSize() {
+        Context context = context();
+        List<SizeF> sizes = List.of(new SizeF(235f, 134f), new SizeF(134f, 229f),
+                new SizeF(180f, 118f));
+        Map<SizeF, RemoteViews> variants = Widgets.sizedVariants(
+                context, R.layout.widget_compact, sizes);
+
+        assertEquals(sizes.size(), variants.size());
+        for (Map.Entry<SizeF, RemoteViews> entry : variants.entrySet()) {
+            View compact = entry.getValue().apply(context, new FrameLayout(context));
+            measure(compact, Math.round(entry.getKey().getWidth()),
+                    Math.round(entry.getKey().getHeight()));
+            assertContained(compact);
+            assertNotNull(compact.findViewById(R.id.w_brand));
+            assertNotNull(compact.findViewById(R.id.w_status_line));
+            assertNotNull(compact.findViewById(R.id.w_mode_action));
+
+            boolean tall = Widgets.layoutFor(R.layout.widget_compact,
+                    Math.round(entry.getKey().getWidth()),
+                    Math.round(entry.getKey().getHeight())) == R.layout.widget_compact_tall;
+            assertEquals(tall ? dp(60) : dp(34),
+                    compact.findViewById(R.id.w_status_line).getHeight());
+        }
+    }
+
+    @Test
+    public void buildSelectsTheA53Variants() {
+        Context context = context();
+
+        View pill = Widgets.build(context, R.layout.widget_pill, 143, 50)
+                .apply(context, new FrameLayout(context));
+        assertNull("horizontal Pill has no LED", pill.findViewById(R.id.w_pill_led));
+
+        View tall = Widgets.build(context, R.layout.widget_pill, 50, 229)
+                .apply(context, new FrameLayout(context));
+        assertNotNull(tall.findViewById(R.id.w_pill_led));
+        assertEquals(dp(68),
+                ((View) tall.findViewById(R.id.w_pill_brand).getParent()).getLayoutParams().height);
+
+        View shortTall = Widgets.build(context, R.layout.widget_pill, 50, 139)
+                .apply(context, new FrameLayout(context));
+        assertNotNull(shortTall.findViewById(R.id.w_pill_led));
+        assertEquals(dp(54), ((View) shortTall.findViewById(R.id.w_pill_brand)
+                .getParent()).getLayoutParams().height);
+
+        View compact = Widgets.build(context, R.layout.widget_compact, 235, 134)
+                .apply(context, new FrameLayout(context));
+        assertEquals(dp(34), compact.findViewById(R.id.w_status_line).getLayoutParams().height);
+        View compactTall = Widgets.build(context, R.layout.widget_compact, 134, 229)
+                .apply(context, new FrameLayout(context));
+        assertEquals(dp(60), compactTall.findViewById(R.id.w_status_line).getLayoutParams().height);
+
+        View expanded = Widgets.build(context, R.layout.widget_expanded, 328, 217)
+                .apply(context, new FrameLayout(context));
+        assertEquals(dp(36), expanded.findViewById(R.id.w_dev_row).getLayoutParams().height);
+        View expandedTall = Widgets.build(context, R.layout.widget_expanded, 219, 319)
+                .apply(context, new FrameLayout(context));
+        assertEquals(dp(48), expandedTall.findViewById(R.id.w_dev_row).getLayoutParams().height);
+        assertNotNull(expandedTall.findViewById(R.id.w_wifi_value));
+    }
+
+    private static int dp(float value) {
+        return Math.round(value * context().getResources().getDisplayMetrics().density);
     }
 
     private static double contrast(int foreground, int background) {

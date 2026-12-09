@@ -1,15 +1,23 @@
 package com.devhoss.devguard;
 
+import android.annotation.TargetApi;
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
+import android.os.Build;
 import android.os.Bundle;
+import android.util.SizeF;
 import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 /** Builds widget content from the real system settings and keeps both sizes in sync. */
 public final class Widgets {
@@ -51,44 +59,100 @@ public final class Widgets {
             return;
         }
         for (int id : ids) {
-            int[] cell;
+            Bundle options = null;
             try {
-                cell = cellSize(context, manager.getAppWidgetOptions(id));
-            } catch (RuntimeException e) {
-                cell = new int[]{0, 0};
+                options = manager.getAppWidgetOptions(id);
+            } catch (RuntimeException ignored) {
+                // Fall through to the legacy unknown-size path.
             }
-            manager.updateAppWidget(id, build(context, layout, cell[0], cell[1]));
+            updateWidget(context, manager, id, layout, options);
         }
     }
 
     /**
-     * Current cell size in dp, as handed to this widget by the launcher. Options carry the
-     * portrait size as the minimum and the landscape size as the maximum; a few launchers
-     * report only the current size. Returns {0, 0} when no size is known.
+     * Pushes one widget instance. On Android 12+ a launcher can hand us the exact sizes it
+     * will use; we then ship one RemoteViews per size and let it pick. Otherwise the bounds
+     * are only estimates, so the legacy heuristic decides.
      */
-    private static int[] cellSize(Context context, Bundle options) {
+    static void updateWidget(Context context, AppWidgetManager manager, int id,
+                             int layout, Bundle options) {
+        List<SizeF> sizes = exactSizes(options);
+        if (sizes != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            manager.updateAppWidget(id, buildSized(context, layout, sizes));
+            return;
+        }
+        int[] cell = legacyCellSize(context, options);
+        manager.updateAppWidget(id, build(context, layout, cell[0], cell[1]));
+    }
+
+    /**
+     * Exact sizes supplied through OPTION_APPWIDGET_SIZES (Android 12+). Returns null when
+     * the platform or launcher does not provide a usable list.
+     */
+    @SuppressWarnings("deprecation")
+    static List<SizeF> exactSizes(Bundle options) {
+        if (options == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            return null;
+        }
+        ArrayList<SizeF> sizes = options.getParcelableArrayList(
+                AppWidgetManager.OPTION_APPWIDGET_SIZES);
+        if (sizes == null || sizes.isEmpty()) {
+            return null;
+        }
+        List<SizeF> usable = new ArrayList<>();
+        for (SizeF size : sizes) {
+            if (size != null && size.getWidth() > 0 && size.getHeight() > 0) {
+                usable.add(size);
+            }
+        }
+        return usable.isEmpty() ? null : usable;
+    }
+
+    /** One RemoteViews per exact size; the launcher chooses the closest supplied entry. */
+    @TargetApi(Build.VERSION_CODES.S)
+    static RemoteViews buildSized(Context context, int layout, List<SizeF> sizes) {
+        return new RemoteViews(sizedVariants(context, layout, sizes));
+    }
+
+    @TargetApi(Build.VERSION_CODES.S)
+    static Map<SizeF, RemoteViews> sizedVariants(Context context, int layout,
+                                                 List<SizeF> sizes) {
+        Map<SizeF, RemoteViews> variants = new LinkedHashMap<>();
+        for (SizeF size : sizes) {
+            variants.put(size, build(context, layout,
+                    Math.round(size.getWidth()), Math.round(size.getHeight())));
+        }
+        return variants;
+    }
+
+    /**
+     * Best-effort size for hosts without OPTION_APPWIDGET_SIZES (below Android 12, or a
+     * launcher that omits it). The min/max options are lower and upper bounds on the
+     * current dimensions, not a guaranteed portrait/landscape pair; the current
+     * orientation only decides which bound to prefer.
+     */
+    static int[] legacyCellSize(Context context, Bundle options) {
         if (options == null) {
             return new int[]{0, 0};
         }
         boolean landscape = context.getResources().getConfiguration().orientation
                 == Configuration.ORIENTATION_LANDSCAPE;
-        int width = options.getInt(landscape
-                ? AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH
-                : AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
-        if (width <= 0) {
-            width = options.getInt(landscape
-                    ? AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH
-                    : AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0);
-        }
-        int height = options.getInt(landscape
-                ? AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT
-                : AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0);
-        if (height <= 0) {
-            height = options.getInt(landscape
-                    ? AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT
-                    : AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
-        }
+        int width = preferredBound(options,
+                AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,
+                AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, landscape);
+        int height = preferredBound(options,
+                AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,
+                AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, landscape);
         return new int[]{width, height};
+    }
+
+    private static int preferredBound(Bundle options, String minKey, String maxKey,
+                                      boolean preferMax) {
+        int value = options.getInt(preferMax ? maxKey : minKey, 0);
+        if (value <= 0) {
+            value = options.getInt(preferMax ? minKey : maxKey, 0);
+        }
+        return value;
     }
 
     /**
@@ -182,15 +246,26 @@ public final class Widgets {
         return build(context, layout, 0, 0);
     }
 
-    static RemoteViews build(Context context, int layout, int widthDp, int heightDp) {
+    /**
+     * Responsive variant for one widget family at a concrete size. Shared by the single
+     * legacy build and every entry of the exact-size RemoteViews map.
+     */
+    static int layoutFor(int layout, int widthDp, int heightDp) {
         if (layout == R.layout.widget_pill && isTallCell(widthDp, heightDp)) {
-            layout = isShortTallPill(heightDp)
+            return isShortTallPill(heightDp)
                     ? R.layout.widget_pill_tall_short : R.layout.widget_pill_tall;
-        } else if (layout == R.layout.widget_compact && isTallColumn(widthDp, heightDp)) {
-            layout = R.layout.widget_compact_tall;
-        } else if (layout == R.layout.widget_expanded && isTallColumn(widthDp, heightDp)) {
-            layout = R.layout.widget_expanded_tall;
         }
+        if (layout == R.layout.widget_compact && isTallColumn(widthDp, heightDp)) {
+            return R.layout.widget_compact_tall;
+        }
+        if (layout == R.layout.widget_expanded && isTallColumn(widthDp, heightDp)) {
+            return R.layout.widget_expanded_tall;
+        }
+        return layout;
+    }
+
+    static RemoteViews build(Context context, int layout, int widthDp, int heightDp) {
+        layout = layoutFor(layout, widthDp, heightDp);
         // The launcher inflates widget resources in its own configuration. Resolve the
         // colours set from code in that same (system) configuration, not in a themed
         // Activity context: a forced app Appearance would otherwise pair day text with

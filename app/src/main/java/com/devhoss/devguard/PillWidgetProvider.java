@@ -16,6 +16,7 @@ public class PillWidgetProvider extends AppWidgetProvider {
     public void onAppWidgetOptionsChanged(Context context, AppWidgetManager appWidgetManager,
                                           int appWidgetId, Bundle newOptions) {
         // Rotating the home screen gives the widget a new cell; rebuild for that size.
-        Widgets.updateAll(context);
+        // Rotating or resizing changes only this instance: rebuild it from the new options.
+        Widgets.updateWidget(context, appWidgetManager, appWidgetId, R.layout.widget_pill, newOptions);
     }
 }
