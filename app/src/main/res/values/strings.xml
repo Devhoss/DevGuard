@@ -438,6 +438,18 @@
     <string name="dg_progress_remaining">%1$d%% remaining</string>
     <string name="dg_profile_session">SESSION · %1$s</string>
     <string name="dg_lcd_timer_off">TIMER OFF</string>
+    <string name="dg_lcd_timer_expired">TIME EXPIRED</string>
+    <string name="dg_lcd_timer_restoring">RESTORING</string>
+    <string name="dg_timer_pending">PENDING</string>
+    <string name="dg_timer_restoring">SYNC</string>
+    <string name="dg_timer_hint_pending">Restoration pending</string>
+    <string name="dg_timer_hint_restoring">Restoring original settings</string>
+    <string name="dg_timer_expired_desc">Session time expired. Restoration is pending.</string>
+    <string name="dg_timer_restoring_desc">Restoring the original settings.</string>
+    <string name="session_status_expired">Time expired</string>
+    <string name="session_expired_detail">The session time has elapsed, but Android has not yet delivered the restoration task. Temporary settings may remain active until restoration completes.</string>
+    <string name="dg_session_timer_pending">PENDING</string>
+    <string name="dg_session_hint_pending">Restoration pending</string>
     <string name="dg_snapshot_summary">Saved %1$s · Snapshot v%2$d</string>
 
     <!-- DG-01 snapshot and restore overlays -->

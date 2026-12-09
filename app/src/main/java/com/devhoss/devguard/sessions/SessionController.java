@@ -634,6 +634,15 @@ public final class SessionController {
         if (session == null || addMs <= 0) {
             return new ExtendOutcome(false, false, session == null ? SchedulingMode.EXACT : session.schedulingMode);
         }
+        // Only a live session whose deadline is still in the future may be extended:
+        // an expired session is waiting for restoration, and restoring/terminal ones
+        // have no countdown to extend.
+        boolean extendable = (session.status == SessionStatus.ACTIVE
+                || session.status == SessionStatus.ACTIVE_PARTIAL)
+                && remainingMs(session) > 0;
+        if (!extendable) {
+            return new ExtendOutcome(false, false, session.schedulingMode);
+        }
         int oldGeneration = session.alarmGeneration;
         long newEnds = session.endsAtWallMs + addMs;
         boolean extended = store.extendDeadline(

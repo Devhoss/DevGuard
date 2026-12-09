@@ -513,4 +513,142 @@ public class MainActivitySessionStartTest {
         }
         assertScales(1.0f);
     }
+
+    @Test
+    public void overdueSessionTransitionsHomeCardToPendingWhileOpen() {
+        Profile profile = seedUsbProfile();
+        SessionController sessions = SessionRuntime.controller(context);
+        try {
+            sessions.startSession(profile, 2_000L, SchedulingMode.EXACT);
+        } finally {
+            sessions.close();
+        }
+
+        launch();
+
+        // The deadline passes while Home stays open; no alarm is delivered here.
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3));
+
+        assertEquals(activity.getString(R.string.dg_lcd_timer_expired),
+                ((TextView) activity.findViewById(R.id.lcd_timer_state)).getText().toString());
+        assertEquals(activity.getString(R.string.dg_timer_pending),
+                ((TextView) activity.findViewById(R.id.timer_value)).getText().toString());
+        assertEquals(activity.getString(R.string.dg_timer_hint_pending),
+                ((TextView) activity.findViewById(R.id.timer_hint)).getText().toString());
+        Session session = blockingSession();
+        assertNotNull(session);
+        assertEquals(SessionStatus.ACTIVE, session.status);
+    }
+
+    private Session startRunningSession(Profile profile, long durationMs) {
+        SessionController sessions = SessionRuntime.controller(context);
+        try {
+            return sessions.startSession(profile, durationMs, SchedulingMode.EXACT);
+        } finally {
+            sessions.close();
+        }
+    }
+
+    private static void runOnBackgroundThread(Runnable task) {
+        Thread thread = new Thread(task, "summary-test");
+        thread.start();
+        try {
+            thread.join(10_000L);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(e);
+        }
+    }
+
+    @Test
+    public void summaryResultAfterPauseIsDropped() {
+        startRunningSession(seedUsbProfile(), 15L * 60_000L);
+        launch();
+        TextView timer = activity.findViewById(R.id.timer_value);
+        String running = timer.getText().toString();
+
+        QueueExecutor queue = new QueueExecutor();
+        SessionUi.setExecutorForTesting(queue);
+        context.sendBroadcast(new Intent(RefreshCenter.ACTION_REFRESH));
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(1, queue.queued.size());
+
+        controller.pause();
+        queue.runAll();
+        shadowOf(Looper.getMainLooper()).idle();
+
+        // The late background result neither updated the inactive Activity nor
+        // re-armed the deadline update.
+        assertEquals(running, timer.getText().toString());
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(16));
+        assertEquals(running, timer.getText().toString());
+    }
+
+    @Test
+    public void summaryResultAfterDestroyIsDropped() {
+        Session started = startRunningSession(seedUsbProfile(), 15L * 60_000L);
+        launch();
+        TextView timer = activity.findViewById(R.id.timer_value);
+        String running = timer.getText().toString();
+
+        QueueExecutor queue = new QueueExecutor();
+        SessionUi.setExecutorForTesting(queue);
+        context.sendBroadcast(new Intent(RefreshCenter.ACTION_REFRESH));
+        shadowOf(Looper.getMainLooper()).idle();
+
+        controller.pause().stop().destroy();
+        controller = null;
+
+        // Persisted state changes while the request is in flight: an unguarded result
+        // would now clear the card on the destroyed Activity.
+        SessionController sessions = SessionRuntime.controller(context);
+        try {
+            sessions.restoreSession(started.id);
+        } finally {
+            sessions.close();
+        }
+        queue.runAll();
+        shadowOf(Looper.getMainLooper()).idle();
+
+        assertEquals(running, timer.getText().toString());
+    }
+
+    @Test
+    public void olderSummaryResultCannotOverwriteNewerRequest() {
+        Profile first = seedUsbProfile();
+        Session started = startRunningSession(first, 15L * 60_000L);
+        launch();
+        TextView subtitle = activity.findViewById(R.id.brand_subtitle);
+        assertTrue(subtitle.getText().toString().contains(first.name));
+
+        QueueExecutor queue = new QueueExecutor();
+        SessionUi.setExecutorForTesting(queue);
+        context.sendBroadcast(new Intent(RefreshCenter.ACTION_REFRESH));
+        shadowOf(Looper.getMainLooper()).idle();
+        context.sendBroadcast(new Intent(RefreshCenter.ACTION_REFRESH));
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(2, queue.queued.size());
+        Runnable older = queue.queued.get(0);
+        Runnable newer = queue.queued.get(1);
+
+        // The newer request reads and posts first, from a background thread so its UI
+        // update stays queued on the main looper.
+        runOnBackgroundThread(newer);
+
+        // Persisted state changes before the older request finishes.
+        SessionController sessions = SessionRuntime.controller(context);
+        try {
+            sessions.restoreSession(started.id);
+            sessions.startSession(seedAnimationProfile(), 15L * 60_000L, SchedulingMode.EXACT);
+        } finally {
+            sessions.close();
+        }
+
+        runOnBackgroundThread(older);
+        shadowOf(Looper.getMainLooper()).idle();
+
+        assertTrue("older request must not overwrite the newer card state",
+                subtitle.getText().toString().contains(first.name));
+        assertFalse(subtitle.getText().toString().contains("Animation Testing"));
+    }
 }

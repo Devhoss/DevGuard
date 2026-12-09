@@ -103,6 +103,42 @@ public final class SessionUi {
     }
 
     /**
+     * Truthful presentation state of a persisted session. The countdown reaching zero
+     * is NOT completion: a session stays {@code ACTIVE} (temporary settings applied)
+     * until the alarm, boot or launch reconciliation actually restores and verifies the
+     * original configuration. Only a verified restore produces {@link #COMPLETED}.
+     */
+    public enum DisplayState {
+        /** Time remains; the countdown is meaningful. */
+        RUNNING,
+        /** Deadline passed while non-terminal: restoration has not been verified. */
+        EXPIRED_PENDING,
+        /** Restoration is in progress (deadline may or may not have passed). */
+        RESTORING,
+        /** Verified restoration succeeded; no recovery obligation remains. */
+        COMPLETED,
+        /** Conflict, failure or unreadable state: the existing recovery UI applies. */
+        ATTENTION
+    }
+
+    public static DisplayState displayState(SessionStatus status, long remainingMs) {
+        switch (status) {
+            case ACTIVE:
+            case ACTIVE_PARTIAL:
+                return remainingMs > 0 ? DisplayState.RUNNING : DisplayState.EXPIRED_PENDING;
+            case RESTORING:
+                return DisplayState.RESTORING;
+            case COMPLETED:
+                return DisplayState.COMPLETED;
+            case PREPARING:
+            case APPLYING:
+                return DisplayState.RUNNING;
+            default:
+                return DisplayState.ATTENTION;
+        }
+    }
+
+    /**
      * Resolves the start-dialog duration to milliseconds, or -1 when invalid.
      * Presets come from the radio group; custom is whole minutes in [1, 720].
      */

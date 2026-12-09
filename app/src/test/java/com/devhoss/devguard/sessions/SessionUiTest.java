@@ -67,6 +67,30 @@ public class SessionUiTest {
     }
 
     @Test
+    public void displayStateNeverReportsCompletionWhileNonTerminal() {
+        assertEquals(SessionUi.DisplayState.RUNNING,
+                SessionUi.displayState(SessionStatus.ACTIVE, 60_000L));
+        assertEquals(SessionUi.DisplayState.RUNNING,
+                SessionUi.displayState(SessionStatus.ACTIVE_PARTIAL, 1L));
+        assertEquals(SessionUi.DisplayState.EXPIRED_PENDING,
+                SessionUi.displayState(SessionStatus.ACTIVE, 0L));
+        assertEquals(SessionUi.DisplayState.EXPIRED_PENDING,
+                SessionUi.displayState(SessionStatus.ACTIVE, -1L));
+        assertEquals(SessionUi.DisplayState.EXPIRED_PENDING,
+                SessionUi.displayState(SessionStatus.ACTIVE_PARTIAL, -90_000L));
+        assertEquals(SessionUi.DisplayState.RESTORING,
+                SessionUi.displayState(SessionStatus.RESTORING, -90_000L));
+        assertEquals(SessionUi.DisplayState.COMPLETED,
+                SessionUi.displayState(SessionStatus.COMPLETED, -90_000L));
+        assertEquals(SessionUi.DisplayState.ATTENTION,
+                SessionUi.displayState(SessionStatus.COMPLETED_WITH_CONFLICTS, -90_000L));
+        assertEquals(SessionUi.DisplayState.ATTENTION,
+                SessionUi.displayState(SessionStatus.RESTORE_FAILED, -90_000L));
+        assertEquals(SessionUi.DisplayState.ATTENTION,
+                SessionUi.displayState(SessionStatus.FAILED_INTERRUPTED, -90_000L));
+    }
+
+    @Test
     public void modeDisplayNeverUpgradesExplicitInexact() {
         assertEquals(SessionUi.ModeDisplay.INEXACT,
                 SessionUi.modeDisplay(SchedulingMode.INEXACT, true));
