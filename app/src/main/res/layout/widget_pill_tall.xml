@@ -37,7 +37,7 @@
             android:ellipsize="end"
             android:fontFamily="@font/space_mono_bold"
             android:gravity="end"
-            android:letterSpacing="0.06"
+            android:letterSpacing="0.04"
             android:paddingBottom="3dp"
             android:maxLines="1"
             android:rotation="-90"

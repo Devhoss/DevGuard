@@ -11,7 +11,10 @@ import android.Manifest;
 import android.app.Application;
 import android.content.Context;
 import android.content.res.Resources;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
 import android.provider.Settings;
@@ -27,6 +30,7 @@ import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
 
 /**
  * Widget geometry at the real cell sizes: the A53 reports 142/235 x 50dp for the Pills,
@@ -174,6 +178,121 @@ public class WidgetLayoutTest {
         }
     }
 
+
+    private static int leftIn(View view, View ancestor) {
+        int x = view.getLeft();
+        android.view.ViewParent parent = view.getParent();
+        while (parent instanceof View && parent != ancestor) {
+            x += ((View) parent).getLeft();
+            parent = parent.getParent();
+        }
+        return x;
+    }
+
+    private static int rightIn(View view, View ancestor) {
+        return leftIn(view, ancestor) + view.getWidth();
+    }
+
+    @Test
+    public void compactContentSharesOneHorizontalGrid() {
+        float density = context().getResources().getDisplayMetrics().density;
+        int inset = Math.round(12 * density);
+        for (int[] size : new int[][]{{180, 118}, {235, 134}}) {
+            View compact = measure(R.layout.widget_compact, size[0], size[1]);
+            View header = (View) compact.findViewById(R.id.w_brand).getParent();
+            View lcd = compact.findViewById(R.id.w_status_line);
+            View action = compact.findViewById(R.id.w_mode_action);
+            int right = compact.getWidth() - inset;
+
+            assertEquals("header left", inset, leftIn(header, compact));
+            assertEquals("LCD left", inset, leftIn(lcd, compact));
+            assertEquals("action left", inset, leftIn(action, compact));
+            assertEquals("header right", right, rightIn(header, compact));
+            assertEquals("LCD right", right, rightIn(lcd, compact));
+            assertEquals("action right", right, rightIn(action, compact));
+            assertEquals("title on the grid", leftIn(header, compact),
+                    leftIn(compact.findViewById(R.id.w_brand), compact));
+            assertEquals("LEDs hug the right edge", right,
+                    rightIn(compact.findViewById(R.id.w_led_wifi), compact));
+        }
+    }
+
+    @Test
+    public void expandedContentSharesOneHorizontalGrid() {
+        float density = context().getResources().getDisplayMetrics().density;
+        int inset = Math.round(12 * density);
+        for (int[] size : new int[][]{{250, 220}, {328, 217}}) {
+            View expanded = measure(R.layout.widget_expanded, size[0], size[1]);
+            View header = (View) expanded.findViewById(R.id.w_brand).getParent();
+            View chip = expanded.findViewById(R.id.w_mode_chip);
+            View row = expanded.findViewById(R.id.w_dev_row);
+            View action = expanded.findViewById(R.id.w_mode_action);
+            int right = expanded.getWidth() - inset;
+
+            assertEquals("header left", inset, leftIn(header, expanded));
+            assertEquals("row left", inset, leftIn(row, expanded));
+            assertEquals("action left", inset, leftIn(action, expanded));
+            assertEquals("header right", right, rightIn(header, expanded));
+            assertEquals("chip right", right, rightIn(chip, expanded));
+            assertEquals("row right", right, rightIn(row, expanded));
+            assertEquals("action right", right, rightIn(action, expanded));
+        }
+    }
+
+    @Test
+    public void expandedActionKeyStaysTappable() {
+        Context context = context();
+        int minimum = Math.round(40 * context.getResources().getDisplayMetrics().density);
+        for (int[] size : new int[][]{{250, 220}, {328, 217}}) {
+            View expanded = measure(R.layout.widget_expanded, size[0], size[1]);
+            View button = expanded.findViewById(R.id.w_mode_action);
+            assertTrue("expanded action key too short: " + button.getHeight(),
+                    button.getHeight() >= minimum);
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void clearOffSwitchesUseTheSharedWarmThumb() {
+        Context context = context();
+        for (int id : new int[]{R.drawable.widget_pill_switch_off_clear,
+                R.drawable.widget_pill_switch_off_clear_rim}) {
+            Drawable drawable = context.getDrawable(id);
+            Bitmap bitmap = Bitmap.createBitmap(88, 52, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(bitmap);
+            drawable.setBounds(0, 0, 88, 52);
+            drawable.draw(canvas);
+            int pixel = bitmap.getPixel(26, 26);
+            assertEquals("thumb must be opaque in " + id, 0xFF, pixel >>> 24);
+            int red = (pixel >> 16) & 0xFF;
+            int green = (pixel >> 8) & 0xFF;
+            int blue = pixel & 0xFF;
+            assertFalse("thumb must not be pure white in " + id,
+                    red == 0xFF && green == 0xFF && blue == 0xFF);
+            assertTrue("thumb must stay warm in " + id, red >= green && green >= blue);
+        }
+    }
+
+    private static double contrast(int foreground, int background) {
+        double first = luminance(foreground);
+        double second = luminance(background);
+        double lighter = Math.max(first, second);
+        double darker = Math.min(first, second);
+        return (lighter + 0.05) / (darker + 0.05);
+    }
+
+    private static double luminance(int color) {
+        int[] channel = {(color >> 16) & 0xFF, (color >> 8) & 0xFF, color & 0xFF};
+        double[] weight = {0.2126, 0.7152, 0.0722};
+        double result = 0;
+        for (int i = 0; i < 3; i++) {
+            double value = channel[i] / 255.0;
+            value = value <= 0.03928 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
+            result += weight[i] * value;
+        }
+        return result;
+    }
+
     @Test
     public void lcdModeTextFollowsTheRealState() {
         Context context = context();
@@ -199,25 +318,28 @@ public class WidgetLayoutTest {
     }
 
     @Test
-    public void lcdStripsUseTheRoundedInstrumentShape() {
+    public void lcdDrawablesUseTheInsetInstrumentTreatment() {
         Context context = context();
         float density = context.getResources().getDisplayMetrics().density;
 
-        GradientDrawable lcd = (GradientDrawable)
-                context.getDrawable(R.drawable.bg_widget_lcd);
-        assertEquals(16 * density, lcd.getCornerRadius(), 0.5f);
-        LayerDrawable lcdRim = (LayerDrawable)
-                context.getDrawable(R.drawable.bg_widget_lcd_rim);
-        assertEquals(16 * density,
-                ((GradientDrawable) lcdRim.getDrawable(0)).getCornerRadius(), 0.5f);
-
-        GradientDrawable chip = (GradientDrawable)
-                context.getDrawable(R.drawable.bg_widget_lcd_chip);
-        assertEquals(12 * density, chip.getCornerRadius(), 0.5f);
-        LayerDrawable chipRim = (LayerDrawable)
-                context.getDrawable(R.drawable.bg_widget_lcd_chip_rim);
-        assertEquals(12 * density,
-                ((GradientDrawable) chipRim.getDrawable(0)).getCornerRadius(), 0.5f);
+        // Full LCD: bezel, recessed surface, scanlines and a reflection are separate layers.
+        for (int id : new int[]{R.drawable.bg_widget_lcd, R.drawable.bg_widget_lcd_rim}) {
+            LayerDrawable lcd = (LayerDrawable) context.getDrawable(id);
+            assertTrue("LCD " + id + " needs the layered inset treatment",
+                    lcd.getNumberOfLayers() >= 5);
+            assertEquals(16 * density,
+                    ((GradientDrawable) lcd.getDrawable(0)).getCornerRadius(), 0.5f);
+        }
+        // Small mode chip: same treatment, tighter radius.
+        for (int id : new int[]{R.drawable.bg_widget_lcd_chip,
+                R.drawable.bg_widget_lcd_chip_rim}) {
+            LayerDrawable chip = (LayerDrawable) context.getDrawable(id);
+            assertTrue("chip " + id + " needs the layered inset treatment",
+                    chip.getNumberOfLayers() >= 4);
+            assertEquals(12 * density,
+                    ((GradientDrawable) chip.getDrawable(0)).getCornerRadius(), 0.5f);
+        }
+        assertNotEquals(Widgets.lcdBackground(context), Widgets.lcdChipBackground(context));
     }
 
     @Test
@@ -264,13 +386,23 @@ public class WidgetLayoutTest {
         RuntimeEnvironment.setQualifiers("+notnight");
         int dayText = context.getColor(R.color.widget_brand_text);
         int dayLcd = context.getColor(R.color.widget_brand_lcd);
+        int dayInk = context.getColor(R.color.widget_brand_lcd_ink);
+        int dayBezel = context.getColor(R.color.widget_brand_lcd_bezel);
         RuntimeEnvironment.setQualifiers("+night");
         int nightText = context.getColor(R.color.widget_brand_text);
         int nightLcd = context.getColor(R.color.widget_brand_lcd);
+        int nightInk = context.getColor(R.color.widget_brand_lcd_ink);
+        int nightBezel = context.getColor(R.color.widget_brand_lcd_bezel);
 
         assertEquals(0xFFBFCCA6, dayLcd);
         assertEquals(0xFF1D2A1C, nightLcd);
         assertNotEquals(dayText, nightText);
+        assertNotEquals(dayInk, nightInk);
+        assertNotEquals(dayBezel, nightBezel);
+        assertTrue("day LCD contrast: " + contrast(dayInk, dayLcd),
+                contrast(dayInk, dayLcd) >= 4.5);
+        assertTrue("night LCD contrast: " + contrast(nightInk, nightLcd),
+                contrast(nightInk, nightLcd) >= 4.5);
         RuntimeEnvironment.setQualifiers("+notnight");
     }
 

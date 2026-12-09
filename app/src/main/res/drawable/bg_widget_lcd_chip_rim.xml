@@ -1,22 +1,52 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Small LCD chip with the Specular Highlight Rim treatment. -->
+<!-- Small inset LCD chip for the expanded header. Specular Highlight Rim ON. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="rectangle">
             <corners android:radius="12dp" />
-            <solid android:color="@color/widget_brand_lcd" />
+            <solid android:color="@color/widget_brand_lcd_bezel" />
             <stroke
                 android:width="1dp"
                 android:color="@color/widget_brand_lcd_rim" />
         </shape>
     </item>
     <item
-        android:height="1dp"
-        android:left="8dp"
-        android:right="8dp"
-        android:top="1dp">
+        android:bottom="2dp"
+        android:left="2dp"
+        android:right="2dp"
+        android:top="2dp">
         <shape android:shape="rectangle">
-            <corners android:radius="1dp" />
+            <corners android:radius="10dp" />
+            <solid android:color="@color/widget_brand_lcd" />
+            <stroke
+                android:width="1dp"
+                android:color="@color/widget_brand_lcd_inner_edge" />
+        </shape>
+    </item>
+    <item
+        android:height="1dp"
+        android:left="5dp"
+        android:right="5dp"
+        android:top="7dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/widget_brand_lcd_scanline" />
+        </shape>
+    </item>
+    <item
+        android:height="1dp"
+        android:left="5dp"
+        android:right="5dp"
+        android:top="10dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/widget_brand_lcd_scanline" />
+        </shape>
+    </item>
+    <item
+        android:height="1dp"
+        android:left="6dp"
+        android:right="6dp"
+        android:top="3dp">
+        <shape android:shape="rectangle">
             <solid android:color="@color/widget_brand_lcd_sheen" />
         </shape>
     </item>

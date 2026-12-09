@@ -1,23 +1,62 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- LCD instrument with the Specular Highlight Rim: light-catching edge and a
-     restrained top reflection over the same opaque LCD fill. -->
+<!-- Inset LCD instrument: graphite bezel, recessed olive surface, inner edge and a
+     faint scanline texture. Specular Highlight Rim ON: light-catching outer edge plus a top reflection. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="rectangle">
             <corners android:radius="16dp" />
-            <solid android:color="@color/widget_brand_lcd" />
+            <solid android:color="@color/widget_brand_lcd_bezel" />
             <stroke
                 android:width="1dp"
                 android:color="@color/widget_brand_lcd_rim" />
         </shape>
     </item>
     <item
-        android:height="1dp"
-        android:left="12dp"
-        android:right="12dp"
-        android:top="1dp">
+        android:bottom="3dp"
+        android:left="3dp"
+        android:right="3dp"
+        android:top="3dp">
         <shape android:shape="rectangle">
-            <corners android:radius="1dp" />
+            <corners android:radius="13dp" />
+            <solid android:color="@color/widget_brand_lcd" />
+            <stroke
+                android:width="1dp"
+                android:color="@color/widget_brand_lcd_inner_edge" />
+        </shape>
+    </item>
+    <item
+        android:height="1dp"
+        android:left="6dp"
+        android:right="6dp"
+        android:top="10dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/widget_brand_lcd_scanline" />
+        </shape>
+    </item>
+    <item
+        android:height="1dp"
+        android:left="6dp"
+        android:right="6dp"
+        android:top="14dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/widget_brand_lcd_scanline" />
+        </shape>
+    </item>
+    <item
+        android:height="1dp"
+        android:left="6dp"
+        android:right="6dp"
+        android:top="18dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/widget_brand_lcd_scanline" />
+        </shape>
+    </item>
+    <item
+        android:height="1dp"
+        android:left="10dp"
+        android:right="10dp"
+        android:top="4dp">
+        <shape android:shape="rectangle">
             <solid android:color="@color/widget_brand_lcd_sheen" />
         </shape>
     </item>
