@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
@@ -110,8 +111,6 @@ public class WidgetLayoutTest {
     }
 
     private static void configurePillForWidth(View pill, int widthDp) {
-        pill.findViewById(R.id.w_pill_led).setVisibility(
-                Widgets.showPillLed(widthDp) ? View.VISIBLE : View.GONE);
         ((TextView) pill.findViewById(R.id.w_pill_brand)).setTextSize(
                 TypedValue.COMPLEX_UNIT_SP, Widgets.pillWordmarkSp(widthDp));
     }
@@ -122,7 +121,7 @@ public class WidgetLayoutTest {
         configurePillForWidth(pill, 110);
         measure(pill, 110, 40);
 
-        assertFalse("LED must yield at the narrowest width", Widgets.showPillLed(110));
+        assertEquals(8f, Widgets.pillWordmarkSp(110), 0.01f);
         assertNoEllipsis((TextView) pill.findViewById(R.id.w_pill_brand));
         assertContained(pill);
     }
@@ -134,10 +133,38 @@ public class WidgetLayoutTest {
             configurePillForWidth(pill, width);
             measure(pill, width, 50);
 
-            assertTrue("LED should stay at " + width + "dp", Widgets.showPillLed(width));
             assertEquals(10f, Widgets.pillWordmarkSp(width), 0.01f);
             assertNoEllipsis((TextView) pill.findViewById(R.id.w_pill_brand));
             assertContained(pill);
+        }
+    }
+
+    @Test
+    public void horizontalPillHasNoStatusLed() {
+        View pill = inflate(R.layout.widget_pill);
+        assertNull("the horizontal Pill must not carry an LED",
+                pill.findViewById(R.id.w_pill_led));
+
+        assertNotNull("the tall Pill keeps its LED",
+                inflate(R.layout.widget_pill_tall).findViewById(R.id.w_pill_led));
+        assertNotNull("the short tall Pill keeps its LED",
+                inflate(R.layout.widget_pill_tall_short).findViewById(R.id.w_pill_led));
+    }
+
+    @Test
+    public void horizontalPillKeepsTheSwitchVisible() {
+        Context context = context();
+        int switchWidth = Math.round(44 * context.getResources().getDisplayMetrics().density);
+        for (int width : new int[]{110, 142, 235}) {
+            View pill = inflate(R.layout.widget_pill);
+            configurePillForWidth(pill, width);
+            measure(pill, width, 50);
+            View switchView = pill.findViewById(R.id.w_pill_switch);
+            assertEquals(switchWidth, switchView.getWidth());
+            assertTrue("switch must stay inside the card",
+                    rightIn(switchView, pill) <= pill.getWidth() - pill.getPaddingEnd());
+            assertEquals("switch must stay vertically centred",
+                    pill.getHeight() / 2, (switchView.getTop() + switchView.getBottom()) / 2, 1);
         }
     }
 
@@ -315,6 +342,91 @@ public class WidgetLayoutTest {
     }
 
     @Test
+    public void tallVariantsFitTheirLandscapeCells() {
+        for (int[] size : new int[][]{{134, 229}, {134, 180}}) {
+            View compact = measure(R.layout.widget_compact_tall, size[0], size[1]);
+            assertContained(compact);
+            assertNoEllipsis((TextView) compact.findViewById(R.id.w_status_line));
+            assertNoEllipsis((TextView) compact.findViewById(R.id.w_mode_action));
+        }
+        // The tall Expanded variant is only selected above a 1.2 aspect ratio.
+        for (int[] size : new int[][]{{219, 319}, {219, 264}}) {
+            View expanded = measure(R.layout.widget_expanded_tall, size[0], size[1]);
+            assertContained(expanded);
+            assertNoEllipsis((TextView) expanded.findViewById(R.id.w_mode_chip));
+            for (int id : new int[]{R.id.w_dev_label, R.id.w_usb_label, R.id.w_wifi_label}) {
+                assertNoEllipsis((TextView) expanded.findViewById(id));
+            }
+            View row = expanded.findViewById(R.id.w_dev_row);
+            assertTrue("expanded row touch target too small: " + row.getHeight(),
+                    row.getHeight() >= Math.round(44
+                            * context().getResources().getDisplayMetrics().density));
+        }
+    }
+
+    @Test
+    public void shortTallPillFitsTheSmallestRotatedCell() {
+        View tall = measure(R.layout.widget_pill_tall_short, 50, 139);
+        assertContained(tall);
+        assertNoEllipsis((TextView) tall.findViewById(R.id.w_pill_brand));
+        assertEquals(View.VISIBLE, tall.findViewById(R.id.w_pill_led).getVisibility());
+    }
+
+    @Test
+    public void layoutSelectionFollowsTheRealAspect() {
+        assertTrue(Widgets.isTallColumn(134, 229));
+        assertTrue(Widgets.isTallColumn(219, 319));
+        assertTrue(Widgets.isTallColumn(100, 200));
+        assertFalse(Widgets.isTallColumn(235, 134));
+        assertFalse(Widgets.isTallColumn(328, 217));
+        assertFalse(Widgets.isTallColumn(173, 170));
+
+        assertTrue(Widgets.isShortTallPill(139));
+        assertFalse(Widgets.isShortTallPill(229));
+        assertFalse(Widgets.isShortTallPill(160));
+        assertFalse(Widgets.isShortTallPill(0));
+    }
+
+    @Test
+    public void expandedChipDropsTheCursorWhileTheCompactLcdKeepsIt() {
+        Context context = context();
+        assertEquals("DEV MODE", context.getString(Widgets.chipText(true)));
+        assertEquals("SAFE", context.getString(Widgets.chipText(false)));
+        assertFalse(context.getString(Widgets.chipText(true)).contains("_"));
+        assertFalse(context.getString(Widgets.chipText(false)).contains("_"));
+
+        assertEquals("DEV MODE_", context.getString(Widgets.modeText(true)));
+        assertEquals("SAFE_", context.getString(Widgets.modeText(false)));
+        assertTrue(context.getString(Widgets.modeText(true)).endsWith("_"));
+
+        FrameLayout host = new FrameLayout(context);
+        View expanded = Widgets.build(context, R.layout.widget_expanded).apply(context, host);
+        assertFalse(((TextView) expanded.findViewById(R.id.w_mode_chip))
+                .getText().toString().contains("_"));
+    }
+
+    @Test
+    public void narrowCompactUsesTheShortActionLabel() {
+        Context context = context();
+        assertEquals(context.getString(R.string.widget_action_safe_short),
+                context.getString(Widgets.actionText(true, true)));
+        assertEquals(context.getString(R.string.widget_action_restore_short),
+                context.getString(Widgets.actionText(false, true)));
+        assertEquals(context.getString(R.string.action_safe),
+                context.getString(Widgets.actionText(true, false)));
+        assertEquals(context.getString(R.string.action_restore),
+                context.getString(Widgets.actionText(false, false)));
+
+        FrameLayout host = new FrameLayout(context);
+        View compact = Widgets.build(context, R.layout.widget_compact_tall).apply(context, host);
+        TextView action = compact.findViewById(R.id.w_mode_action);
+        assertEquals(1, action.getMaxLines());
+        assertEquals(context.getString(Widgets.actionText(
+                        DevSettings.isDevOptionsEnabled(context), true)),
+                action.getText().toString());
+    }
+
+    @Test
     public void lcdModeTextFollowsTheRealState() {
         Context context = context();
         assertEquals("DEV MODE_", context.getString(Widgets.modeText(true)));
@@ -378,7 +490,7 @@ public class WidgetLayoutTest {
 
         View expanded = inflate(R.layout.widget_expanded);
         assertEquals(vt323, ((TextView) expanded.findViewById(R.id.w_mode_chip)).getTypeface());
-        assertEquals(monoRegular, ((TextView) expanded.findViewById(R.id.w_dev_label)).getTypeface());
+        assertEquals(monoBold, ((TextView) expanded.findViewById(R.id.w_dev_label)).getTypeface());
         assertEquals(monoBold, ((TextView) expanded.findViewById(R.id.w_brand)).getTypeface());
 
         View pill = inflate(R.layout.widget_pill);

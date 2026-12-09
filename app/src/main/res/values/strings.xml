@@ -126,6 +126,12 @@
     <string name="widget_setup_needed">ADB setup needed</string>
     <string name="widget_row_content">%1$s, %2$s</string>
     <string name="widget_wifi_unavailable">Unavailable</string>
+    <!-- Expanded header chip: clean mode labels, no terminal cursor. -->
+    <string name="widget_chip_dev">DEV MODE</string>
+    <string name="widget_chip_safe">SAFE</string>
+    <!-- Narrow Compact cells keep the action readable on one line. -->
+    <string name="widget_action_safe_short">ACTIVATE SAFE</string>
+    <string name="widget_action_restore_short">RESTORE DEV</string>
 
     <string name="err_no_permission">Permission missing. Grant WRITE_SECURE_SETTINGS over ADB first.</string>
     <string name="err_rejected">%1$s could not be changed. Android rejected the request.</string>

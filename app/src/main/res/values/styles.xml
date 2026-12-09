@@ -194,6 +194,44 @@
         <item name="android:gravity">center_vertical</item>
     </style>
 
+    <!-- Widget adaptations of the DG-01 type system. Same families and hierarchy as the
+         in-app styles; only the sizes and tracking are tuned for RemoteViews cells. -->
+    <style name="Widget.DgText.Wordmark" parent="DgText.Wordmark">
+        <item name="android:textSize">10sp</item>
+        <item name="android:letterSpacing">0.12</item>
+    </style>
+
+    <style name="Widget.DgText.Wordmark.Narrow" parent="Widget.DgText.Wordmark">
+        <item name="android:textSize">9sp</item>
+        <item name="android:letterSpacing">0.06</item>
+    </style>
+
+    <style name="Widget.DgText.Label" parent="DgText.Label">
+        <item name="android:textSize">9sp</item>
+    </style>
+
+    <style name="Widget.DgText.Lcd" parent="DgText.Lcd">
+        <item name="android:textSize">20sp</item>
+    </style>
+
+    <style name="Widget.DgText.Lcd.Chip" parent="Widget.DgText.Lcd">
+        <item name="android:textSize">16sp</item>
+    </style>
+
+    <style name="Widget.DgText.Lcd.Narrow" parent="Widget.DgText.Lcd">
+        <item name="android:textSize">18sp</item>
+    </style>
+
+    <style name="Widget.DgText.HardButton" parent="DgText.HardButton.Small">
+        <item name="android:textSize">10sp</item>
+        <item name="android:maxLines">1</item>
+    </style>
+
+    <style name="Widget.DgText.HardButton.Narrow" parent="Widget.DgText.HardButton">
+        <item name="android:textSize">9sp</item>
+        <item name="android:letterSpacing">0.04</item>
+    </style>
+
     <!-- Launch theme: system splash (v31+) or a matching first frame, then AppTheme. -->
     <style name="Theme.DevGuard.Launch" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@drawable/splash_legacy</item>

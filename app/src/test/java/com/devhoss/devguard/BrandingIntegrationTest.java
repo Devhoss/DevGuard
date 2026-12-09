@@ -78,12 +78,16 @@ public class BrandingIntegrationTest {
     public void widgetsUseTheBrandControlLanguage() {
         Context context = RuntimeEnvironment.getApplication();
 
-        for (int layout : new int[]{R.layout.widget_pill, R.layout.widget_pill_tall}) {
-            View pill = inflate(layout);
-            assertEquals("DEVGUARD", ((TextView) pill.findViewById(R.id.w_pill_brand))
-                    .getText().toString().toUpperCase());
-            assertNotNull("pill is missing its LED", pill.findViewById(R.id.w_pill_led));
-        }
+        View pill = inflate(R.layout.widget_pill);
+        assertEquals("DEVGUARD", ((TextView) pill.findViewById(R.id.w_pill_brand))
+                .getText().toString().toUpperCase());
+        assertNull("the horizontal pill no longer carries an LED",
+                pill.findViewById(R.id.w_pill_led));
+
+        View tall = inflate(R.layout.widget_pill_tall);
+        assertEquals("DEVGUARD", ((TextView) tall.findViewById(R.id.w_pill_brand))
+                .getText().toString().toUpperCase());
+        assertNotNull("the tall pill keeps its LED", tall.findViewById(R.id.w_pill_led));
 
         View compact = inflate(R.layout.widget_compact);
         assertEquals("DEVGUARD", ((TextView) compact.findViewById(R.id.w_brand))

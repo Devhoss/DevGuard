@@ -99,20 +99,48 @@ public final class Widgets {
         return widthDp > 0 && heightDp > 0 && heightDp * 2 >= widthDp * 3;
     }
 
-    /** Below this width the flat pill drops the LED so the wordmark can stay complete. */
-    static final int PILL_LED_MIN_WIDTH_DP = 130;
+    /** Below this width the flat pill uses the narrow wordmark so DEVGUARD stays complete. */
+    static final int PILL_NARROW_WIDTH_DP = 130;
 
-    static boolean showPillLed(int widthDp) {
-        return widthDp <= 0 || widthDp >= PILL_LED_MIN_WIDTH_DP;
-    }
+    /** Shortest tall-Pill cell that still fits the standard rotated label block. */
+    static final int PILL_TALL_MIN_HEIGHT_DP = 160;
 
     static float pillWordmarkSp(int widthDp) {
-        return showPillLed(widthDp) ? 10f : 8f;
+        return widthDp > 0 && widthDp < PILL_NARROW_WIDTH_DP ? 8f : 10f;
     }
 
-    /** The mode readout shared by the Compact LCD and the Expanded LCD chip. */
+    /** True when a cell is clearly taller than wide, so the tall composition is better. */
+    static boolean isTallColumn(int widthDp, int heightDp) {
+        return widthDp > 0 && heightDp > 0 && heightDp * 5 > widthDp * 6;
+    }
+
+    static boolean isShortTallPill(int heightDp) {
+        return heightDp > 0 && heightDp < PILL_TALL_MIN_HEIGHT_DP;
+    }
+
+    static boolean isPillLayout(int layout) {
+        return layout == R.layout.widget_pill
+                || layout == R.layout.widget_pill_tall
+                || layout == R.layout.widget_pill_tall_short;
+    }
+
+    /** The mode readout in the Compact LCD, keeping the terminal cursor. */
     static int modeText(boolean dev) {
         return dev ? R.string.dg_mode_dev : R.string.dg_mode_safe;
+    }
+
+    /** The Expanded header chip: clean labels without the terminal cursor. */
+    static int chipText(boolean dev) {
+        return dev ? R.string.widget_chip_dev : R.string.widget_chip_safe;
+    }
+
+    /** The action key label; narrow cells use the short form so it never wraps. */
+    static int actionText(boolean dev, boolean narrow) {
+        if (narrow) {
+            return dev ? R.string.widget_action_safe_short
+                    : R.string.widget_action_restore_short;
+        }
+        return dev ? R.string.action_safe : R.string.action_restore;
     }
 
     /** LCD fill with or without the Specular Highlight Rim, independent of the card rim. */
@@ -156,7 +184,12 @@ public final class Widgets {
 
     static RemoteViews build(Context context, int layout, int widthDp, int heightDp) {
         if (layout == R.layout.widget_pill && isTallCell(widthDp, heightDp)) {
-            layout = R.layout.widget_pill_tall;
+            layout = isShortTallPill(heightDp)
+                    ? R.layout.widget_pill_tall_short : R.layout.widget_pill_tall;
+        } else if (layout == R.layout.widget_compact && isTallColumn(widthDp, heightDp)) {
+            layout = R.layout.widget_compact_tall;
+        } else if (layout == R.layout.widget_expanded && isTallColumn(widthDp, heightDp)) {
+            layout = R.layout.widget_expanded_tall;
         }
         // The launcher inflates widget resources in its own configuration. Resolve the
         // colours set from code in that same (system) configuration, not in a themed
@@ -175,11 +208,11 @@ public final class Widgets {
         boolean wifiSupported = DevSettings.supportsWireless();
         boolean wifi = wifiSupported && DevSettings.isWirelessEnabled(context);
 
-        boolean pill = layout == R.layout.widget_pill || layout == R.layout.widget_pill_tall;
+        boolean pill = isPillLayout(layout);
         int rootId = pill ? R.id.w_pill_root : R.id.w_root;
         views.setInt(rootId, "setBackgroundResource", WidgetSurface.backgroundFor(context));
 
-        if (layout == R.layout.widget_pill_tall) {
+        if (layout == R.layout.widget_pill_tall || layout == R.layout.widget_pill_tall_short) {
             // Upright switch: thumb at the top means Development Mode, at the bottom Safe Mode.
             views.setImageViewResource(R.id.w_pill_led,
                     dev ? R.drawable.dot_on : palette.offDot);
@@ -199,14 +232,9 @@ public final class Widgets {
         }
 
         if (layout == R.layout.widget_pill) {
-            // Nothing but the LED, label and switch: the whole pill is the toggle.
-            // At the narrowest cells the LED gives way so DEVGUARD stays complete.
-            views.setViewVisibility(R.id.w_pill_led,
-                    showPillLed(widthDp) ? View.VISIBLE : View.GONE);
+            // Nothing but the label and switch: the whole pill is the toggle.
             views.setTextViewTextSize(R.id.w_pill_brand,
                     TypedValue.COMPLEX_UNIT_SP, pillWordmarkSp(widthDp));
-            views.setImageViewResource(R.id.w_pill_led,
-                    dev ? R.drawable.dot_on : palette.offDot);
             views.setTextColor(R.id.w_pill_brand, palette.textColor);
             views.setImageViewResource(R.id.w_pill_switch,
                     dev ? R.drawable.widget_pill_switch_on : palette.offSwitchBackground);
@@ -221,14 +249,14 @@ public final class Widgets {
         views.setTextColor(R.id.w_brand, palette.textColor);
 
         views.setTextViewText(R.id.w_mode_action, context.getString(
-                dev ? R.string.action_safe : R.string.action_restore));
+                actionText(dev, layout == R.layout.widget_compact_tall)));
         views.setInt(R.id.w_mode_action, "setBackgroundResource",
                 dev ? R.drawable.bg_widget_button_dark : R.drawable.bg_widget_button_primary);
         views.setTextColor(R.id.w_mode_action, dev ? actionInk : signalInk);
         views.setOnClickPendingIntent(R.id.w_mode_action,
                 broadcast(context, ACTION_MODE, REQ_MODE));
 
-        if (layout == R.layout.widget_compact) {
+        if (layout == R.layout.widget_compact || layout == R.layout.widget_compact_tall) {
             views.setImageViewResource(R.id.w_led_dev,
                     dev ? R.drawable.dot_on : palette.offDot);
             views.setImageViewResource(R.id.w_led_usb,
@@ -249,7 +277,7 @@ public final class Widgets {
             return views;
         }
 
-        views.setTextViewText(R.id.w_mode_chip, context.getString(modeText(dev)));
+        views.setTextViewText(R.id.w_mode_chip, context.getString(chipText(dev)));
         views.setInt(R.id.w_mode_chip, "setBackgroundResource", lcdChipBackground(context));
         views.setTextColor(R.id.w_mode_chip,
                 context.getColor(R.color.widget_brand_lcd_ink));

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Tall, narrow cell: launchers can hand the 2x1 pill a full-height column when the
+<!-- Tall, narrow cell: launchers hand the 2x1 pill a full-height column when the
      home screen is rotated. The card keeps its normal surface; the brand turns on its
-     side at the top and the normal-sized switch sits at the bottom edge. -->
+     side at the top and the switch sits at the bottom edge. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/w_pill_root"
     android:layout_width="match_parent"
@@ -31,20 +31,17 @@
 
         <TextView
             android:id="@+id/w_pill_brand"
+            style="@style/Widget.DgText.Wordmark.Narrow"
             android:layout_width="68dp"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
             android:ellipsize="end"
-            android:fontFamily="@font/space_mono_bold"
             android:gravity="end"
-            android:letterSpacing="0.04"
             android:paddingBottom="3dp"
             android:maxLines="1"
             android:rotation="-90"
             android:text="@string/app_name"
-            android:textAllCaps="true"
-            android:textColor="@color/widget_brand_text"
-            android:textSize="10sp" />
+            android:textColor="@color/widget_brand_text" />
     </FrameLayout>
 
     <!-- Theme surface between the label and the switch. -->

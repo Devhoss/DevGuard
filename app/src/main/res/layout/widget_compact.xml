@@ -20,16 +20,13 @@
 
         <TextView
             android:id="@+id/w_brand"
+            style="@style/Widget.DgText.Wordmark.Narrow"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:fontFamily="@font/space_mono_bold"
-            android:letterSpacing="0.04"
             android:maxLines="1"
             android:text="@string/app_name"
-            android:textAllCaps="true"
-            android:textColor="@color/widget_brand_text"
-            android:textSize="9sp" />
+            android:textColor="@color/widget_brand_text" />
 
         <ImageView
             android:id="@+id/w_led_dev"
@@ -58,32 +55,28 @@
 
     <TextView
         android:id="@+id/w_status_line"
+        style="@style/Widget.DgText.Lcd"
         android:layout_width="match_parent"
         android:layout_height="34dp"
         android:layout_marginTop="4dp"
         android:background="@drawable/bg_widget_lcd"
         android:ellipsize="end"
-        android:fontFamily="@font/vt323"
         android:gravity="center_vertical"
         android:maxLines="1"
         android:paddingStart="8dp"
         android:paddingEnd="8dp"
         android:text="@string/dg_mode_safe"
-        android:textColor="@color/widget_brand_lcd_ink"
-        android:textSize="20sp" />
+        android:textColor="@color/widget_brand_lcd_ink" />
 
     <TextView
         android:id="@+id/w_mode_action"
+        style="@style/Widget.DgText.HardButton"
         android:layout_width="match_parent"
         android:layout_height="44dp"
         android:layout_marginTop="4dp"
         android:background="@drawable/bg_widget_button_primary"
-        android:fontFamily="@font/space_mono_bold"
         android:gravity="center"
-        android:letterSpacing="0.06"
         android:paddingBottom="4dp"
         android:text="@string/action_safe"
-        android:textAllCaps="true"
-        android:textColor="@color/widget_brand_signal_ink"
-        android:textSize="10sp" />
+        android:textColor="@color/widget_brand_signal_ink" />
 </LinearLayout>
