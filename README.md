@@ -180,8 +180,14 @@ cream track, orange knob) with a monochrome layer for themed icons.
   network requests of any kind. The app declares `ACCESS_NETWORK_STATE` for one read-only
   question — "is a Wi-Fi transport connected?" — because Wireless Debugging needs one.
 - No installed-app lists, no accessibility service, no background service.
-- The only persisted data is the snapshot (three booleans + timestamp + version), the theme
-  preference and the widget surface choice, in the app's private storage. Backups are disabled.
+- All data is stored locally in app-private storage. SharedPreferences holds the saved
+  snapshot (three booleans + timestamp + version) and app preferences (theme, widget surface
+  choice); a local SQLite database (`devguard.db`) stores user profiles (names, descriptions
+  and setting configurations) and timed-session/recovery records: session metadata and
+  status, requested/applied/recovery configuration data while it is needed for recovery,
+  and write journals, reconciliation records, resolutions and outcomes. After a verified
+  completion the session store clears the recovery/applied payloads but keeps the journal
+  and provenance records. Android backup is disabled.
 - DevGuard only controls your own developer settings. It does not hide debugging state from
   other apps and makes no promise that a particular banking app will accept the device.
 

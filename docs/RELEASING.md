@@ -86,9 +86,11 @@ when prompted; do not pass secrets on a shared command line):
 | `ANDROID_KEY_ALIAS` | `devguard` |
 | `ANDROID_KEY_PASSWORD` | Key password |
 
-Encode the keystore with the command for your shell. The output is the value for
-`ANDROID_KEYSTORE_BASE64`; paste it when `gh secret set` prompts. Never commit, print
-or share the keystore or the encoded value.
+Encode the keystore with the command for your shell. The command prints the encoded
+keystore to the terminal; that output is the value for `ANDROID_KEYSTORE_BASE64`.
+Work in a private terminal, and paste the value only into the authenticated
+`gh secret set` prompt. Do not put it into chat, screenshots, logs, shell transcripts,
+source control or shared documents.
 
 GNU/Linux:
 
