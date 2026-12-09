@@ -81,10 +81,26 @@ when prompted; do not pass secrets on a shared command line):
 
 | Secret | Value |
 |---|---|
-| `ANDROID_KEYSTORE_BASE64` | The keystore file, base64-encoded: `base64 -w0 devguard-release.jks` |
+| `ANDROID_KEYSTORE_BASE64` | The keystore file, base64-encoded (see below) |
 | `ANDROID_KEYSTORE_PASSWORD` | Store password |
 | `ANDROID_KEY_ALIAS` | `devguard` |
 | `ANDROID_KEY_PASSWORD` | Key password |
+
+Encode the keystore with the command for your shell. The output is the value for
+`ANDROID_KEYSTORE_BASE64`; paste it when `gh secret set` prompts. Never commit, print
+or share the keystore or the encoded value.
+
+GNU/Linux:
+
+```bash
+base64 -w0 devguard-release.jks
+```
+
+Windows (PowerShell):
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes(".\devguard-release.jks"))
+```
 
 Workflow dispatch runs only on the repository's own branches, so fork pull
 requests never receive these secrets.

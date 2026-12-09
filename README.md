@@ -102,10 +102,11 @@ or the `ANDROID_KEYSTORE_PATH` / `ANDROID_KEYSTORE_PASSWORD` / `ANDROID_KEY_ALIA
 [GitHub Releases](https://github.com/Devhoss/DevGuard/releases) page directly to your phone,
 open it, and install. No computer or ADB is needed for the install itself.
 
-**ADB method** (alternative, from a computer):
+**ADB method** (alternative, from a computer, for a locally built APK):
 
 ```bash
-adb install -r DevGuard-1.1.0.apk
+# from the repository root, after ./gradlew :app:assembleRelease
+adb install -r app/build/outputs/apk/release/DevGuard-1.1.0.apk
 adb shell pm grant com.devhoss.devguard android.permission.WRITE_SECURE_SETTINGS
 ```
 
@@ -195,10 +196,10 @@ test-only dependencies, nothing extra ships in the APK):
 ./gradlew :app:testDebugUnitTest
 ```
 
-447 tests cover the typed config model, the application engine, profile storage and
-pipeline, the persistent timed-session engine (store, controller, AlarmManager
-scheduler and recovery receivers), session UI, notifications and conflict resolution,
-the DG-01 setup screen, widget layout/size selection, and the legacy Safe
+449 tests across 43 suites cover the typed config model, the application engine,
+profile storage and pipeline, the persistent timed-session engine (store, controller,
+AlarmManager scheduler and recovery receivers), session UI, notifications and conflict
+resolution, the DG-01 setup screen, widget layout/size selection, and the legacy Safe
 Mode/snapshot contracts. See
 [`docs/TESTING.md`](docs/TESTING.md) for the Foundation & Profiles stack results, the
 real-device checks performed, and the full legacy regression checklist still to run on
