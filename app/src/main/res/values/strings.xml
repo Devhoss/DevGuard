@@ -80,7 +80,7 @@
     <string name="settings_adb_state_granted">Permission granted</string>
     <string name="settings_adb_state_required">Permission required</string>
     <string name="theme_system_short">SYSTEM</string>
-    <string name="dg_settings_version">DG-01 · v%1$s</string>
+    <string name="dg_settings_version">v%1$s</string>
     <string name="dg_row_add">+</string>
     <string name="dg_action_back">Back</string>
     <string name="settings_tile">Quick Settings tile</string>
@@ -231,7 +231,7 @@
     <string name="setting_leave_unchanged">Leave unchanged</string>
 
     <!-- DG-01 editor -->
-    <string name="dg_editor_subtitle">DG-01 · PROFILE EDITOR</string>
+    <string name="dg_editor_subtitle">PROFILE EDITOR</string>
     <string name="editor_subtitle_new">NEW PROFILE</string>
     <string name="editor_subtitle_current">FROM THIS DEVICE</string>
     <string name="editor_name_section">NAME</string>
@@ -341,7 +341,7 @@
     <string name="session_profiles_blocked_review">A session needs review before a new one can start.</string>
 
     <!-- DG-01 console copy -->
-    <string name="dg_brand_subtitle">DG-01 · ANDROID DEV CONTROL</string>
+    <string name="dg_brand_subtitle">ANDROID DEV CONTROL</string>
     <string name="dg_lcd_mode">MODE</string>
     <string name="dg_lcd_adb_ready">● ADB READY</string>
     <string name="dg_lcd_adb_closed">ADB CLOSED</string>
@@ -411,7 +411,7 @@
     <string name="dg_session_footer_review">SESSION ENDED · REVIEW BELOW</string>
     <string name="dg_session_footer_empty">START A SESSION FROM HOME</string>
 
-    <string name="dg_session_subtitle">DG-01 · TIMED SESSION</string>
+    <string name="dg_session_subtitle">TIMED SESSION</string>
     <string name="dg_session_end_lcd">END SESSION_</string>
     <string name="dg_session_end_lcd_note">ORIGINAL VALUES WILL BE RESTORED</string>
     <string name="dg_session_end_action">END SESSION</string>
@@ -498,7 +498,7 @@
 
 
     <!-- DG-01 profiles, empty state and apply results -->
-    <string name="dg_profiles_subtitle">DG-01 · PROFILE LIBRARY</string>
+    <string name="dg_profiles_subtitle">PROFILE LIBRARY</string>
     <string name="dg_slots_label">SLOTS</string>
     <string name="dg_slots_used">%1$d USED</string>
     <string name="dg_no_profiles_lcd">NO PROFILES_</string>

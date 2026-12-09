@@ -11,4 +11,7 @@ captures/
 !docs/**/*.apk
 keystore.properties
 *.jks
+*.keystore
+*.p12
+*.pfx
 tools/ui.xml

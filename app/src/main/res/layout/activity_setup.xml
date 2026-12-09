@@ -3,296 +3,302 @@
     android:id="@+id/setup_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg"
     android:clipToPadding="true"
     android:fillViewport="true"
     android:fitsSystemWindows="true"
     android:scrollbars="none">
 
     <LinearLayout
+        android:id="@+id/setup_console"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:paddingStart="@dimen/screen_margin"
-        android:paddingTop="@dimen/space_m"
-        android:paddingEnd="@dimen/screen_margin"
-        android:paddingBottom="@dimen/space_xxl">
+        android:paddingStart="@dimen/dg_gutter"
+        android:paddingTop="8dp"
+        android:paddingEnd="@dimen/dg_gutter"
+        android:paddingBottom="@dimen/dg_footer_height">
 
+        <!-- DG header: back key, mark + wordmark lockup, theme key. -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="@dimen/dg_header_height"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
             <ImageButton
                 android:id="@+id/btn_back"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:contentDescription="@string/setup_title"
+                android:layout_width="@dimen/dg_icon_button"
+                android:layout_height="@dimen/dg_icon_button"
+                android:contentDescription="@string/dg_action_back"
+                android:padding="14dp"
                 android:rotation="180"
-                android:src="@drawable/ic_chevron"
-                android:tint="@color/text_primary" />
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_chevron" />
 
-            <LinearLayout
+            <ImageView
+                android:id="@+id/setup_brand_mark"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:layout_marginStart="4dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_brand_mark"
+                android:tint="@color/brand_signal" />
+
+            <TextView
+                android:id="@+id/setup_brand_title"
+                style="@style/DgText.Wordmark"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="@dimen/space_xs"
+                android:layout_marginStart="8dp"
                 android:layout_weight="1"
-                android:orientation="vertical">
+                android:maxLines="1"
+                android:text="@string/app_name" />
 
-                <TextView
-                    android:id="@+id/setup_brand_title"
-                    style="@style/DgText.Wordmark"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/app_name"
-                    android:textColor="@color/text_primary" />
-
-                <TextView
-                    android:id="@+id/setup_brand_subtitle"
-                    style="@style/DgText.Subtitle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="1dp"
-                    android:text="@string/setup_title"
-                    android:textColor="@color/text_secondary" />
-            </LinearLayout>
+            <ImageButton
+                android:id="@+id/btn_theme"
+                android:layout_width="@dimen/dg_icon_button"
+                android:layout_height="@dimen/dg_icon_button"
+                android:contentDescription="@string/dg_theme_toggle"
+                android:padding="14dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_dg_moon" />
         </LinearLayout>
 
-        <!-- Permission state -->
+        <!-- The subtitle sits on the wordmark's left edge, under the header line. -->
+        <TextView
+            android:id="@+id/setup_brand_subtitle"
+            style="@style/DgText.Subtitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="80dp"
+            android:maxLines="1"
+            android:text="@string/setup_title" />
+
+        <!-- Permission instrument. -->
         <LinearLayout
             android:id="@+id/setup_state_card"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_l"
-            android:background="@drawable/bg_card"
+            android:layout_marginTop="@dimen/dg_gap"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:padding="@dimen/space_l">
+            android:padding="16dp">
 
             <ImageView
                 android:id="@+id/setup_state_icon"
-                android:layout_width="22dp"
-                android:layout_height="22dp"
+                android:layout_width="24dp"
+                android:layout_height="24dp"
                 android:contentDescription="@null"
-                android:src="@drawable/ic_warn"
-                android:tint="@color/warn_ink" />
+                android:src="@drawable/ic_warn" />
 
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="@dimen/space_m"
+                android:layout_marginStart="14dp"
                 android:layout_weight="1"
                 android:orientation="vertical">
 
                 <TextView
                     android:id="@+id/setup_state_title"
+                    style="@style/DgText.Label"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/setup_required"
-                    android:textAppearance="@style/Text.CardHeading" />
+                    android:text="@string/setup_required" />
 
                 <TextView
                     android:id="@+id/setup_state_body"
-                    android:layout_width="wrap_content"
+                    style="@style/DgText.Hint"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="@string/setup_intro"
-                    android:textAppearance="@style/Text.CardDetail" />
+                    android:text="@string/setup_intro" />
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Step 1 -->
+        <!-- Three steps, each with an LCD step number. -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_xl"
+            android:layout_marginStart="16dp"
+            android:layout_marginTop="@dimen/dg_gap"
             android:orientation="horizontal">
 
             <TextView
-                android:layout_width="26dp"
-                android:layout_height="26dp"
-                android:background="@drawable/bg_step_number"
+                android:id="@+id/setup_step_1"
+                style="@style/DgText.Lcd"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
                 android:gravity="center"
                 android:text="1"
-                android:textColor="@color/accent_ink"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+                android:textSize="16sp" />
 
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="@dimen/space_m"
+                android:layout_marginStart="10dp"
                 android:layout_weight="1"
                 android:orientation="vertical">
 
                 <TextView
+                    style="@style/DgText.Label"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/setup_step_1_title"
-                    android:textAppearance="@style/Text.CardHeading" />
+                    android:text="@string/setup_step_1_title" />
 
                 <TextView
+                    android:id="@+id/setup_step_1_body"
+                    style="@style/DgText.Hint"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:lineSpacingExtra="2dp"
-                    android:text="@string/setup_step_1_body"
-                    android:textAppearance="@style/Text.CardDetail" />
+                    android:text="@string/setup_step_1_body" />
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Step 2 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_l"
+            android:layout_marginStart="16dp"
+            android:layout_marginTop="@dimen/dg_gap"
             android:orientation="horizontal">
 
             <TextView
-                android:layout_width="26dp"
-                android:layout_height="26dp"
-                android:background="@drawable/bg_step_number"
+                android:id="@+id/setup_step_2"
+                style="@style/DgText.Lcd"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
                 android:gravity="center"
                 android:text="2"
-                android:textColor="@color/accent_ink"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+                android:textSize="16sp" />
 
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="@dimen/space_m"
+                android:layout_marginStart="10dp"
                 android:layout_weight="1"
                 android:orientation="vertical">
 
                 <TextView
+                    style="@style/DgText.Label"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/setup_step_2_title"
-                    android:textAppearance="@style/Text.CardHeading" />
+                    android:text="@string/setup_step_2_title" />
 
                 <TextView
+                    android:id="@+id/setup_step_2_body"
+                    style="@style/DgText.Hint"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:lineSpacingExtra="2dp"
-                    android:text="@string/setup_step_2_body"
-                    android:textAppearance="@style/Text.CardDetail" />
+                    android:text="@string/setup_step_2_body" />
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Step 3 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_l"
+            android:layout_marginStart="16dp"
+            android:layout_marginTop="@dimen/dg_gap"
             android:orientation="horizontal">
 
             <TextView
-                android:layout_width="26dp"
-                android:layout_height="26dp"
-                android:background="@drawable/bg_step_number"
+                android:id="@+id/setup_step_3"
+                style="@style/DgText.Lcd"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
                 android:gravity="center"
                 android:text="3"
-                android:textColor="@color/accent_ink"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+                android:textSize="16sp" />
 
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="@dimen/space_m"
+                android:layout_marginStart="10dp"
                 android:layout_weight="1"
                 android:orientation="vertical">
 
                 <TextView
+                    style="@style/DgText.Label"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/setup_step_3_title"
-                    android:textAppearance="@style/Text.CardHeading" />
+                    android:text="@string/setup_step_3_title" />
 
                 <TextView
+                    android:id="@+id/setup_step_3_body"
+                    style="@style/DgText.Hint"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:lineSpacingExtra="2dp"
-                    android:text="@string/setup_step_3_body"
-                    android:textAppearance="@style/Text.CardDetail" />
+                    android:text="@string/setup_step_3_body" />
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Command block -->
+        <!-- ADB command: recessed LCD with the copy key beside it. -->
         <LinearLayout
+            android:id="@+id/setup_command_panel"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_l"
-            android:background="@drawable/bg_card"
+            android:layout_marginTop="@dimen/dg_gap"
             android:orientation="vertical"
-            android:padding="@dimen/space">
+            android:padding="16dp">
 
             <TextView
+                android:id="@+id/setup_command_label"
+                style="@style/DgText.Label"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:letterSpacing="0.12"
-                android:text="@string/setup_command_label"
-                android:textAllCaps="true"
-                android:textColor="@color/text_tertiary"
-                android:textSize="10sp"
-                android:textStyle="bold" />
+                android:text="@string/setup_command_label" />
 
             <LinearLayout
+                android:id="@+id/setup_command_lcd"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_s"
+                android:layout_marginTop="8dp"
                 android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="horizontal"
+                android:paddingStart="10dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="10dp"
+                android:paddingBottom="6dp">
 
                 <TextView
                     android:id="@+id/setup_command"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:fontFamily="monospace"
+                    android:fontFamily="@font/space_mono_regular"
                     android:lineSpacingExtra="3dp"
-                    android:textColor="@color/text_primary"
                     android:textIsSelectable="true"
                     android:textSize="12sp" />
 
                 <ImageButton
                     android:id="@+id/btn_copy"
-                    android:layout_width="42dp"
-                    android:layout_height="42dp"
-                    android:layout_marginStart="@dimen/space_s"
-                    android:background="?android:attr/selectableItemBackgroundBorderless"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:layout_marginStart="6dp"
                     android:contentDescription="@string/setup_copy_command"
-                    android:src="@drawable/ic_copy"
-                    android:tint="@color/accent_ink" />
+                    android:padding="12dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_copy" />
             </LinearLayout>
         </LinearLayout>
 
         <TextView
             android:id="@+id/btn_recheck"
+            style="@style/DgText.HardButton.Small"
             android:layout_width="match_parent"
-            android:layout_height="@dimen/button_height"
-            android:layout_marginTop="@dimen/space_l"
-            android:background="@drawable/bg_button_primary"
+            android:layout_height="@dimen/dg_action_height"
+            android:layout_marginTop="@dimen/dg_gap"
             android:clickable="true"
             android:focusable="true"
-            android:gravity="center"
-            android:text="@string/setup_recheck"
-            android:textColor="@color/navy"
-            android:textSize="15sp"
-            android:textStyle="bold" />
+            android:text="@string/setup_recheck" />
 
         <TextView
+            android:id="@+id/setup_no_adb_note"
+            style="@style/DgText.Hint"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_l"
-            android:lineSpacingExtra="2dp"
-            android:text="@string/setup_no_adb_note"
-            android:textColor="@color/text_tertiary"
-            android:textSize="11sp" />
+            android:layout_marginTop="@dimen/dg_gap"
+            android:text="@string/setup_no_adb_note" />
     </LinearLayout>
 </ScrollView>

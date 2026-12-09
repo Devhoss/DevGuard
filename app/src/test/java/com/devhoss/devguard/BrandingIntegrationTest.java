@@ -1,6 +1,7 @@
 package com.devhoss.devguard;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -153,6 +154,20 @@ public class BrandingIntegrationTest {
             assertNull("screen " + layouts[i] + " must stay wordmark-only",
                     root.findViewById(R.id.settings_brand_mark));
         }
+    }
+
+    @Test
+    public void userVisibleBrandTextDropsTheDesignIdentifier() {
+        Context context = RuntimeEnvironment.getApplication();
+        for (int id : new int[]{R.string.dg_brand_subtitle, R.string.dg_profiles_subtitle,
+                R.string.dg_editor_subtitle, R.string.dg_session_subtitle}) {
+            String value = context.getString(id);
+            assertFalse("DG-01 leaked into " + context.getResources().getResourceEntryName(id),
+                    value.contains("DG-01"));
+        }
+        String version = context.getString(R.string.dg_settings_version, "1.1.0");
+        assertEquals("v1.1.0", version);
+        assertFalse(version.contains("DG-01"));
     }
 
     @Test
